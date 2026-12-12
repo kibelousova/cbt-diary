@@ -9,6 +9,7 @@ cd cbt-diary
 npm install          # только если удалял node_modules
 npm run dev          # → http://localhost:5173
 npm run build        # проверка сборки перед коммитом
+npm run test         # запуск всех тестов (vitest run)
 ```
 
 ## Структура
@@ -19,11 +20,13 @@ cbt-diary/
 │   ├── App.tsx              ← Корневой контейнер (state: list/create/detail)
 │   ├── index.css            ← DESIGN.md — все цвета, типографика, компоненты
 │   ├── types.ts             ← ThoughtEntry, EMOTION_PRESETS
+│   ├── test-setup.ts        ← jest-dom matchers для тестов
 │   ├── hooks/
 │   │   └── useLocalStorage.ts
 │   ├── components/
 │   │   ├── EntryCard.tsx    ← Карточка в ленте (цвет по интенсивности)
 │   │   ├── EntryForm.tsx    ← Форма создания/редактирования
+│   │   ├── EntryForm.test.tsx ← Тесты формы
 │   │   ├── EntryDetail.tsx  ← Просмотр/редактирование записи
 │   │   ├── EmotionIcon.tsx  ← 12 уникальных SVG-иконки эмоций
 │   │   ├── EmotionSelector.tsx ← Выбор эмоции (чипсы)
@@ -34,8 +37,10 @@ cbt-diary/
 │   ├── lib/utils.ts
 │   └── @/                   ← shadcn/ui base (не трогать)
 ├── package.json
+├── vitest.config.ts         ← Конфигурация тестового окружения
 ├── vite.config.ts           ← Tailwind v4 плагин + @alias
-└── components.json          ← shadcn/ui конфигурация
+├── components.json          ← shadcn/ui конфигурация
+└── TEST_PLAN.md             ← План автоматического тестирования
 ```
 
 ## Правила
@@ -51,6 +56,17 @@ cd cbt-diary
 npm run dev          # dev server, HMR
 npm run build        # tsc -b && vite build — ОБЯЗАТЕЛЬНА перед изменениями
 ```
+
+### Тесты
+```bash
+cd cbt-diary
+npm run test         # vitest run —单次运行, exit после завершения
+npm run test:watch   # vitest —交互 watch 模式
+```
+
+> ⚠️ Тесты используют `jsdom` окружение. Файлы тестов — `*.test.{ts,tsx}` в `src/`.
+> Конфигурация — `vitest.config.ts`. Моки внешних API — через `msw` (Batch 3).
+> Полный план — `TEST_PLAN.md`.
 
 ### Особенности
 - **Данные**: `localStorage` с ключом `cbt-diary-entries`. Формат `ThoughtEntry` из `types.ts`.

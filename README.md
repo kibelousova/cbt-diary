@@ -33,6 +33,7 @@
 | Шрифты | CAKRA (заголовки) + Plus Jakarta Sans (текст, SIL OFL) |
 | Хранение | `localStorage` браузера |
 | Линтинг | oxlint |
+| Тестирование | Vitest + RTL + jsdom |
 
 ## Установка и запуск
 
@@ -50,6 +51,14 @@ npm run dev
 # 4. Сборка для продакшена
 npm run build
 # → папка dist/
+
+# 5. Запуск тестов
+npm run test
+# → vitest run (exit после завершения)
+
+# 6. Watch-режим тестов
+npm run test:watch
+# → vitest (интерактивный)
 ```
 
 ## Структура проекта
