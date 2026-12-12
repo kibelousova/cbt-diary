@@ -1,0 +1,209 @@
+@import "tailwindcss";
+@import "tw-animate-css";
+@import "shadcn/tailwind.css";
+@import "@fontsource-variable/plus-jakarta-sans";
+
+@font-face {
+  font-family: 'CAKRA';
+  src: url('/fonts/Cakra-Normal.otf') format('opentype');
+  font-weight: normal;
+  font-style: normal;
+  font-display: swap;
+}
+
+@custom-variant dark (&:is(.dark *));
+
+@theme {
+  --color-primary: #181A1F;
+  --color-primary-foreground: #FFFFFF;
+  --color-secondary: #5C6470;
+  --color-tertiary: #9BB1FF;
+  --color-neutral: #DCE8FC;
+  --color-surface: #FFFFFF;
+  --color-border-subtle: #D8E0F0;
+  --color-border-strong: #181A1F;
+
+  --color-intensity-low-bg: #96F2D7;
+  --color-intensity-low-text: #0B4F3E;
+  --color-intensity-med-bg: #FFE066;
+  --color-intensity-med-text: #5C4200;
+  --color-intensity-high-bg: #FFA8A8;
+  --color-intensity-high-text: #661414;
+
+  --color-icon-sun: #FFD43B;
+  --color-icon-heart: #F783AC;
+  --color-icon-spark: #FF922B;
+  --color-icon-leaf: #69DB7C;
+
+  --font-sans: 'Plus Jakarta Sans', 'Inter', system-ui, sans-serif;
+}
+
+body {
+  margin: 0;
+  font-family: var(--font-sans);
+  background: linear-gradient(135deg, #DCE8FC 0%, #EBDDFB 25%, #FCE4EC 50%, #FDF6E4 75%, #DCE8FC 100%);
+  background-size: 200% 200%;
+  animation: gradientShift 14s ease infinite;
+  color: var(--color-primary);
+  -webkit-font-smoothing: antialiased;
+  min-height: 100svh;
+}
+
+@keyframes gradientShift {
+  0%   { background-position: 0% 50%; }
+  25%  { background-position: 50% 100%; }
+  50%  { background-position: 100% 50%; }
+  75%  { background-position: 50% 0%; }
+  100% { background-position: 0% 50%; }
+}
+
+#root {
+  max-width: 760px;
+  margin: 0 auto;
+  padding: 24px 16px;
+  min-height: 100svh;
+  width: 100%;
+  box-sizing: border-box;
+}
+
+@keyframes fadeIn {
+  from { opacity: 0; transform: translateY(8px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+.animate-fade-in {
+  animation: fadeIn 0.25s ease-out;
+}
+
+@theme inline {
+  --color-background: #DCE8FC;
+  --color-foreground: #181A1F;
+  --color-card: #FFFFFF;
+  --color-card-foreground: #181A1F;
+  --color-popover: #FFFFFF;
+  --color-popover-foreground: #181A1F;
+  --color-primary: #181A1F;
+  --color-primary-foreground: #FFFFFF;
+  --color-secondary: #5C6470;
+  --color-secondary-foreground: #181A1F;
+  --color-muted: #DCE8FC;
+  --color-muted-foreground: #5C6470;
+  --color-accent: #9BB1FF;
+  --color-accent-foreground: #181A1F;
+  --color-destructive: #FFA8A8;
+  --color-destructive-foreground: #661414;
+  --color-border: #D8E0F0;
+  --color-input: #FFFFFF;
+  --color-ring: #181A1F;
+
+  --radius-sm: 10px;
+  --radius-md: 16px;
+  --radius-lg: 22px;
+  --radius-xl: 32px;
+  --radius-2xl: 9999px;
+}
+
+@layer base {
+  * {
+    @apply border-border outline-ring/50;
+  }
+  body {
+    @apply bg-background text-foreground;
+  }
+  html {
+    @apply font-sans;
+  }
+  h1, h2, h3 {
+    font-family: 'CAKRA', 'Plus Jakarta Sans', 'Inter', sans-serif;
+  }
+}
+
+@layer components {
+  .btn-primary {
+    @apply bg-primary text-primary-foreground hover:bg-primary/90;
+    border-radius: 9999px;
+    padding: 12px 20px;
+    height: auto;
+    min-height: 42px;
+    border: none;
+    font-weight: 500;
+  }
+
+  .btn-outline {
+    @apply bg-white text-primary;
+    border-radius: 9999px;
+    padding: 12px 20px;
+    height: auto;
+    min-height: 42px;
+    border-width: 1px;
+    border-style: solid;
+    border-color: #181A1F;
+    font-weight: 500;
+  }
+
+  .btn-destructive {
+    @apply bg-[#FFA8A8] text-[#661414] hover:bg-[#FFA8A8]/90;
+    border-radius: 9999px;
+    padding: 12px 20px;
+    height: auto;
+    min-height: 42px;
+    border-width: 1px;
+    border-style: solid;
+    border-color: #661414;
+    font-weight: 500;
+  }
+
+  .entry-card {
+    @apply rounded-lg border-[#181A1F] border;
+    background-color: var(--color-surface);
+  }
+
+  .entry-card[data-intensity="low"] {
+    background-color: #96F2D7;
+  }
+
+  .entry-card[data-intensity="medium"] {
+    background-color: #FFE066;
+  }
+
+  .entry-card[data-intensity="high"] {
+    background-color: #FFA8A8;
+  }
+
+  /* ✅ Force white bg + black border on all text inputs */
+  .input-field {
+    @apply bg-white text-primary;
+    border-radius: 16px;
+    padding: 12px;
+    border-width: 1px !important;
+    border-style: solid;
+    border-color: #181A1F !important;
+    width: 100%;
+  }
+
+  .input-field:focus {
+    @apply border-primary;
+    outline: none;
+  }
+
+  /* ✅ Force white bg + black border on shadcn Textarea when used as input-field */
+  .input-field.bg-transparent {
+    background-color: #FFFFFF !important;
+  }
+
+  .emotion-chip {
+    @apply text-primary;
+    border-radius: 9999px;
+    padding: 8px 14px 8px 8px;
+    border-width: 1px;
+    border-style: solid;
+    border-color: rgba(216, 224, 240, 0.8);
+    background-color: rgba(255, 255, 255, 0.85);
+    transition: all 0.2s ease;
+  }
+
+  .emotion-chip.active {
+    @apply text-primary border-[#181A1F];
+    background-color: #9BB1FF;
+  }
+}
