@@ -23,10 +23,10 @@ export default function DeleteConfirmModal({ entry, onConfirm, onCancel }: Delet
           <DialogTitle style={{ color: '#181A1F' }}>Удалить запись?</DialogTitle>
         </DialogHeader>
         <DialogDescription style={{ color: '#5C6470' }}>
-          <p className="mb-2">
+          <span className="mb-2 block">
             «{entry.thought.slice(0, 80)}{entry.thought.length > 80 ? '…' : ''}»
-          </p>
-          <p className="text-xs" style={{ opacity: 0.6 }}>Это действие нельзя отменить.</p>
+          </span>
+          <span className="text-xs" style={{ opacity: 0.6 }}>Это действие нельзя отменить.</span>
         </DialogDescription>
         {/* ✅ Change 4: Cancel left, Delete right */}
         <DialogFooter showCloseButton={false}>

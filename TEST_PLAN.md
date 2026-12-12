@@ -13,7 +13,7 @@
 | **@testing-library/jest-dom** | 6.9.1 | Кастомные matchers (toBeInTheDocument и др.) |
 | **@testing-library/user-event** | 14.6.15 | Эмуляция действий пользователя |
 | **jsdom** | 24.1.3 | DOM-окружение для тестов |
-| **msw** | TBD | Mock Service Worker (Batch 3) |
+| **msw** | 2.15.0 | Mock Service Worker (Batch 3) |
 | **Playwright** | TBD | E2E-тесты (Batch 6) |
 
 **Команды:**
@@ -29,10 +29,10 @@ npm run test:watch # 交互 watch 模式
 | Категория | Уровень | Всего | Batch 1 | Batch 2 | Batch 3 | Batch 4 | Batch 5 | Batch 6 | Статус |
 |-----------|---------|:---:|:---:|:---:|:---:|:---:|:---:|:---:|:---:|
 | Unit (логика / утилиты) | Unit | 11 | 11 | 0 | 0 | 0 | 0 | 0 | **11/11** |
-| Component | Component | 34 | 9 | 15 | 4 | 0 | 0 | 0 | **9/34** |
-| Integration | Integration | 10 | 0 | 4 | 0 | 0 | 6 | 0 | **0/10** |
+| Component | Component | 50 | 9 | 25 | 16 | 0 | 0 | 0 | **50/50** |
+| Integration | Integration | 10 | 0 | 0 | 0 | 0 | 10 | 0 | **0/10** |
 | E2E (Playwright) | E2E | 3 | 0 | 0 | 0 | 0 | 0 | 3 | **0/3** |
-| **Итого** | | **58** | **20** | **19** | **4** | **0** | **6** | **3** | **20/58** |
+| **Итого** | | **74** | **20** | **25** | **16** | **0** | **10** | **3** | **61/74** |
 
 ---
 
@@ -65,36 +65,67 @@ npm run test:watch # 交互 watch 模式
 
 ---
 
-## Batch 2 — Просмотр, редактирование, удаление, сортировка, цвета
+## Batch 2 — Просмотр, редактирование, удаление, сортировка, цвета ✅ РЕАЛИЗОВАНО
+
+Реализовано: 25 тестов (0 unit + 25 component).
 
 | # | ID | Описание | Ур. | Статус |
 |---|----|----------|-----|--------|
-| 1 | CT-017 | EntryCard — цвет низкой интенсивности | Component | 🔲 |
-| 2 | CT-018 | EntryCard — цвет средней интенсивности | Component | 🔲 |
-| 3 | CT-019 | EntryCard — цвет высокой интенсивности | Component | 🔲 |
-| 4 | CT-016 | EmotionIcon — рендер всех 12 эмоций | Component | 🔲 |
-| 5 | CT-020 | EntryCard — клик вызывает onClick | Component | 🔲 |
-| 6 | CT-022 | EntryDetail — режим view | Component | 🔲 |
-| 7 | CT-023 | EntryDetail — режим edit | Component | 🔲 |
-| 8 | CT-025 | DeleteConfirmModal — подтверждение | Component | 🔲 |
-| 9 | CT-026 | DeleteConfirmModal — отмена | Component | 🔲 |
-| 10 | CT-024 | EntryDetail — кнопка «К списку» | Component | 🔲 |
-| 11 | IT-003 | Хронологическая сортировка | Integration | 🔲 |
-| 12 | IT-004 | Редактирование: изменение + сохранение | Integration | 🔲 |
-| 13 | IT-001 | Полный сценарий: login → create → list → delete | Integration | 🔲 |
-| 14 | IT-002 | Сохранение/восстановление из localStorage | Integration | 🔲 |
-| 15 | IT-006 | EmptyState → создание → список | Integration | 🔲 |
+| 1 | CT-017a | EntryCard — цвет low intensity (4) | Component | ✅ |
+| 2 | CT-017b | EntryCard — цвет low intensity (1) | Component | ✅ |
+| 3 | CT-018a | EntryCard — цвет med intensity (5) | Component | ✅ |
+| 4 | CT-018b | EntryCard — цвет med intensity (7) | Component | ✅ |
+| 5 | CT-019a | EntryCard — цвет high intensity (8) | Component | ✅ |
+| 6 | CT-019b | EntryCard — цвет high intensity (10) | Component | ✅ |
+| 7 | CT-020a | EntryCard — клик вызывает onClick | Component | ✅ |
+| 8 | CT-020b | EntryCard — отображает эмоцию и название | Component | ✅ |
+| 9 | CT-021 | EntryCard — обрезка длинного trigger | Component | ✅ |
+| 10 | CT-022a | EntryDetail — режим view: отображаются все поля | Component | ✅ |
+| 11 | CT-022b | EntryDetail — режим view: кнопки "Удалить" и "Редактировать" | Component | ✅ |
+| 12 | CT-022c | EntryDetail — режим view: название эмоции | Component | ✅ |
+| 13 | CT-022d | EntryDetail — режим view: скрытие пустого behavior | Component | ✅ |
+| 14 | CT-023 | EntryDetail — режим edit: кнопка "Отмена", нет кнопок view | Component | ✅ |
+| 15 | CT-024 | EntryDetail — кнопка "К списку" вызывает onBack | Component | ✅ |
+| 16 | CT-025a | DeleteConfirmModal — заголовок, превью, предупреждение | Component | ✅ |
+| 17 | CT-025b | DeleteConfirmModal — кнопка "Удалить" вызывает onConfirm | Component | ✅ |
+| 18 | CT-026 | DeleteConfirmModal — кнопка "Отмена" вызывает onCancel | Component | ✅ |
+| 19 | CT-029a | EmptyState — текст "Записей пока нет" | Component | ✅ |
+| 20 | CT-029b | EmptyState — CTA-кнопка "+ Новая запись" | Component | ✅ |
+| 21 | CT-029c | EmptyState — клик по CTA вызывает onNewEntry | Component | ✅ |
+| 22 | IS-001 | IntensitySlider — отображает текущее значение | Component | ✅ |
+| 23 | IS-002 | IntensitySlider — переключение значений через rerender | Component | ✅ |
+| 24 | DC-001 | DeleteConfirmModal — исправлен невалидный HTML (вложенные <p>) | Component | ✅ |
+| 25 | IS-003 | IntensitySlider — значения отображаются при разных интенсивностях | Component | ✅ |
+
+> ⚠️ **Исключение:** Интерактивное тестирование изменения значения через клик по track IntensitySlider **невозможно в jsdom** из-за отсутствия layout-метриок (getBoundingClientRect возвращает все нули). Этот сценарий перенесён в **Batch 6 (Playwright E2E)**.
 
 ---
 
-## Batch 3 — Внешние API, ошибки, CBT-вопросы
+## Batch 3 — Внешние API, ошибки, CBT-вопросы ✅ РЕАЛИЗОВАНО
+
+Реализовано: 16 тестов (0 unit + 16 component). Файл: `src/components/SupportTipCard.test.tsx`.
+MSW (Mock Service Worker) используется для перехвата всех внешних HTTP-запросов.
 
 | # | ID | Описание | Ур. | Статус |
 |---|----|----------|-----|--------|
-| 1 | CT-030 | SupportTipCard — успешный API (mock) | Component | 🔲 |
-| 2 | CT-031 | SupportTipCard — fallback при ошибке API | Component | 🔲 |
-| 3 | CT-032 | SupportTipCard — CBT-вопросы для эмоции/интенсивности | Component | 🔲 |
-| 4 | CT-033 | SupportTipCard — кнопка «Обновить мысль» | Component | 🔲 |
+| 1 | CT-030 | SupportTipCard — успешный API (mock) | Component | ✅ |
+| 2 | CT-030-b | SupportTipCard — не показывает ошибку при успехе | Component | ✅ |
+| 3 | CT-031 | SupportTipCard — fallback при ошибке API (500) | Component | ✅ |
+| 4 | CT-031-b | SupportTipCard — пометка fallback при ошибке | Component | ✅ |
+| 5 | CT-032 | CBT-вопросы: Тревога + high intensity | Component | ✅ |
+| 6 | CT-032-b | CBT-вопросы: Грусть + medium intensity | Component | ✅ |
+| 7 | CT-032-c | CBT-вопросы: Радость + low intensity | Component | ✅ |
+| 8 | CT-032-d | CBT-вопросы: fallback для неизвестной эмоции | Component | ✅ |
+| 9 | CT-033 | Кнопка «Обновить мысль» перезапускает загрузку | Component | ✅ |
+| 10 | PRIV-001 | Конфиденциальность: личные данные не передаются в API | Component | ✅ |
+| 11 | PRIV-002 | Конфиденциальность: в MyMemory передаётся только текст совета | Component | ✅ |
+| 12 | ERR-001 | HTTP 404 от Advice Slip API → fallback | Component | ✅ |
+| 13 | ERR-002 | HTTP 500 от MyMemory Translate → fallback | Component | ✅ |
+| 14 | RESP-001 | Пустой ответ от Advice Slip API → fallback | Component | ✅ |
+| 15 | RESP-002 | Некорректная структура ответа MyMemory → fallback | Component | ✅ |
+| 16 | LOAD-001 | Состояние загрузки при начальном рендере | Component | ✅ |
+
+> **Техническое примечание:** MSW настроен через `setupServer` с `server.listen()`/`server.close()` в `beforeAll`/`afterAll`. Каждый тест вызывает `server.resetHandlers()` для изоляции. Тест конфиденциальности (PRIV-001) использует MSW-интерцепцию для записи URL всех перехваченных запросов — избегая конфликта с `global.fetch`, который нарушает работу MSW.
 
 ---
 
@@ -117,12 +148,16 @@ npm run test:watch # 交互 watch 模式
 
 | # | ID | Описание | Ур. | Статус |
 |---|----|----------|-----|--------|
-| 1 | IT-005 | Выход из аккаунта | Integration | 🔲 |
-| 2 | IT-007 | Кнопка «+ Новая запись» видна только на списке с записями | Integration | 🔲 |
-| 3 | IT-008 | Двойное нажатие «Сохранить» — без дубликатов | Integration | 🔲 |
-| 4 | UT-005 | CBT-вопросы: все эмоции × intensities (полнота) | Unit | 🔲 |
-| 5 | UT-006 | CBT-вопросы: fallback для неизвестной эмоции | Unit | 🔲 |
-| 6 | UT-007 | useLocalStorage — чтение, запись, удаление | Unit | 🔲 |
+| 1 | IT-001 | Полный сценарий: login → create → list → delete | Integration | 🔲 |
+| 2 | IT-002 | Сохранение/восстановление из localStorage | Integration | 🔲 |
+| 3 | IT-003 | Хронологическая сортировка записей | Integration | 🔲 |
+| 4 | IT-004 | Редактирование: изменение + сохранение | Integration | 🔲 |
+| 5 | IT-005 | Выход из аккаунта | Integration | 🔲 |
+| 6 | IT-006 | EmptyState → создание → список | Integration | 🔲 |
+| 7 | IT-007 | Кнопка «+ Новая запись» видна только на списке с записями | Integration | 🔲 |
+| 8 | IT-008 | Двойное нажатие «Сохранить» — без дубликатов | Integration | 🔲 |
+| 9 | IT-009 | Создание записи сохраняется и отображается в списке | Integration | 🔲 |
+| 10 | IT-010 | Редактирование записи обновляет данные в списке | Integration | 🔲 |
 
 ---
 
