@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { test as base, expect } from '@playwright/test';
-import type { Locator, Page } from '@playwright/test';
+import type { Locator, Page, Request, Response } from '@playwright/test';
 import { createClient } from '@supabase/supabase-js';
 
 const email = process.env.SMOKE_TEST_EMAIL;
@@ -66,16 +66,68 @@ async function fillCredentialField(field: Locator, value: string) {
 
 async function login(page: Page) {
   const account = testAccount();
-  await page.goto('./');
+  const project = new URL(process.env.VITE_SUPABASE_URL!).origin;
+  const isPasswordRequest = (request: Request) => {
+    const url = new URL(request.url());
+    return url.origin === project && url.pathname === '/auth/v1/token'
+      && url.searchParams.get('grant_type') === 'password' && request.method() === 'POST';
+  };
+  let step = 'открытие формы';
+  const attempt: { request?: Request; response?: Response; navigation?: number; scriptFailure?: number | 'network' } = {};
+  const captureRequest = (request: Request) => {
+    if (isPasswordRequest(request)) attempt.request = request;
+  };
+  const captureResponse = (response: Response) => {
+    const request = response.request();
+    if (isPasswordRequest(request)) attempt.response = response;
+    if (request.resourceType() === 'script' && !response.ok() && response.status() >= 400) {
+      attempt.scriptFailure = response.status();
+    }
+  };
+  const captureFailure = (request: Request) => {
+    if (request.resourceType() === 'script' && !attempt.scriptFailure) attempt.scriptFailure = 'network';
+  };
+  page.on('request', captureRequest);
+  page.on('response', captureResponse);
+  page.on('requestfailed', captureFailure);
   try {
+    attempt.navigation = (await page.goto('./'))?.status();
+    await authForm(page).waitFor({ state: 'visible', timeout: 10000 });
+    step = 'заполнение формы';
     await fillCredentialField(page.getByLabel('Email', { exact: true }), account.email);
     await fillCredentialField(page.getByLabel('Пароль', { exact: true }), account.password);
+    step = 'отправка формы';
     await loginButton(page).click();
+    step = 'открытие дневника';
     await diary(page).waitFor({ state: 'visible', timeout: 10000 });
   } catch {
+    const { request, response } = attempt;
+    const auth = response
+      ? `HTTP ${response.status()}`
+      : request?.failure()
+        ? 'сетевая ошибка'
+        : request ? 'нет ответа' : 'запрос не отправлен';
+    const errorCodes = ['invalid_credentials', 'email_not_confirmed', 'over_request_rate_limit', 'captcha_failed'];
+    const body = response && !response.ok()
+      ? await response.json().catch(() => undefined)
+      : undefined;
+    const code = errorCodes.find((value) => value === body?.error_code || value === body?.code);
+    const invalid = await page.getByText(/Введите корректный email|Пароль должен содержать минимум 6 символов/)
+      .first().isVisible().catch(() => false);
+    const loading = await page.getByText('Загрузка...', { exact: true }).isVisible().catch(() => false);
+    const context = [
+      attempt.navigation && `страница HTTP ${attempt.navigation}`,
+      attempt.scriptFailure && `JS: ${attempt.scriptFailure === 'network' ? 'сетевая ошибка' : `HTTP ${attempt.scriptFailure}`}`,
+      invalid && 'валидация отклонила форму',
+      loading && 'отображается экран загрузки',
+    ].filter(Boolean).join(', ');
     // Drop the credential fields before Playwright collects its failure context.
     await page.close().catch(() => undefined);
-    throw new Error('Дневник не открылся после входа. Проверьте email, пароль и подтверждение тестового аккаунта.');
+    throw new Error(`Сбой входа на этапе «${step}». Supabase Auth: ${auth}${code ? ` (${code})` : ''}.${context ? ` Диагностика: ${context}.` : ''}`);
+  } finally {
+    page.off('request', captureRequest);
+    page.off('response', captureResponse);
+    page.off('requestfailed', captureFailure);
   }
 }
 
