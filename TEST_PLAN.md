@@ -1,6 +1,6 @@
 # TEST_PLAN.md — План автоматического тестирования CBT Diary
 
-> Актуально для ИДЗ2. План обновляется по мере реализации.
+> Итог ИДЗ2 за 14 декабря 2026 года. Локально прошли 112 тестов Vitest на Node.js 24 и 14 тестов Playwright на production-сборке с реальным Supabase.
 
 ---
 
@@ -8,19 +8,19 @@
 
 | Инструмент | Версия | Назначение |
 |------------|--------|-----------|
-| **Vitest** | 3.2.7 | Среда выполнения тестов |
+| **Vitest** | 4.1.12 | Среда выполнения тестов |
 | **@testing-library/react** | 16.3.3 | Component-тесты React |
 | **@testing-library/jest-dom** | 6.9.1 | Кастомные matchers (toBeInTheDocument и др.) |
 | **@testing-library/user-event** | 14.6.15 | Эмуляция действий пользователя |
 | **jsdom** | 24.1.3 | DOM-окружение для тестов |
 | **msw** | 2.15.0 | Mock Service Worker (Batch 3) |
-| **Playwright** | 1.50+ | E2E-тесты (Batch 6) |
+| **Playwright** | 1.66.0 | E2E-тесты (Batch 6) |
 
 **Команды:**
 ```bash
 npm run test        # Vitest — unit + component + integration тесты
 npm run test:watch  # Vitest — интерактивный watch-режим
-npm run test:e2e    # Playwright — E2E smoke-тесты против опубликованного сайта
+npm run test:e2e    # Playwright — локальный URL или SMOKE_BASE_URL
 npm run test:e2e:headed  # Playwright — с видимым браузером (для отладки)
 npm run test:e2e:ui    # Playwright — Playwright Test UI
 ```
@@ -31,13 +31,11 @@ npm run test:e2e:ui    # Playwright — Playwright Test UI
 
 | Категория | Уровень | Всего | Batch 1 | Batch 2 | Batch 3 | Batch 4 | Batch 5 | Batch 6 | Статус |
 |-----------|---------|:---:|:---:|:---:|:---:|:---:|:---:|:---:|:---:|
-| Unit (логика / утилиты) | Unit | 27 | 11 | 0 | 0 | 7 | 0 | 0 | **27/27** |
-| Component | Component | 57 | 9 | 25 | 16 | 7 | 0 | 0 | **57/57** |
-| Integration | Integration | 14 | 0 | 0 | 0 | 0 | 14 | 0 | **14/14** |
-| E2E (Playwright) | E2E | 12 | 0 | 0 | 0 | 0 | 0 | 12 | См. Batch 6 |
-| **Исходный локальный набор** | | **98** | **20** | **25** | **16** | **14** | **14** | — | Версия ИДЗ1 |
-
-> **Примечание:** useLocalStorage.test.ts (9 unit-тестов) не отнесён ни к одному батчу — это вспомогательные тесты хука, добавленные параллельно с авторизацией. Они проходят (9/9) и включены в общий итог.
+| Unit | Unit | 28 | 11 | 0 | 0 | 8 | 0 | 0 | **28/28**, включая 9 тестов `useLocalStorage` вне батчей |
+| Component | Component | 62 | 9 | 25 | 16 | 12 | 0 | 0 | **62/62** |
+| Integration | Integration | 22 | 0 | 0 | 0 | 0 | 22 | 0 | **22/22** |
+| **Vitest** | | **112** | **20** | **25** | **16** | **20** | **22** | — | **112/112** |
+| Playwright | E2E | 14 | 0 | 0 | 0 | 0 | 0 | 14 | **14/14** |
 
 ### Распределение по файлам
 
@@ -51,16 +49,16 @@ npm run test:e2e:ui    # Playwright — Playwright Test UI
 | `src/components/EmptyState.test.tsx` | Component | 3 | 2 |
 | `src/components/IntensitySlider.test.tsx` | Component | 2 | 2 |
 | `src/components/SupportTipCard.test.tsx` | Component | 16 | 3 |
-| `src/components/AuthScreen.test.tsx` | Component | 7 | 4 |
-| `src/hooks/useAuth.test.ts` | Unit | 7 | 4 |
+| `src/components/AuthScreen.test.tsx` | Component | 12 | 4 |
+| `src/hooks/useAuth.test.ts` | Unit | 8 | 4 |
 | `src/hooks/useLocalStorage.test.ts` | Unit | 9 | — (доп.) |
-| `src/integration.test.tsx` | Integration | 14 | 5 |
+| `src/integration.test.tsx` | Integration | 22 | 5 |
 
 ---
 
 ## Batch 1 — Основная логика и создание записи ✅ РЕАЛИЗОВАНО
 
-Реализовано: 12 тестов (11 unit + 9 component).
+Реализовано 20 тестов (11 unit и 9 component).
 
 | # | ID | Описание | Ур. | Статус |
 |---|----|----------|-----|--------|
@@ -151,40 +149,22 @@ MSW (Mock Service Worker) используется для перехвата в�
 
 ---
 
-## Batch 4 — Авторизация (mock, localStorage)
+## Batch 4 — Supabase Auth
 
-> ⚠️ В v1 авторизация — mock через `localStorage` (без серверной проверки, без регистрации).
-> Тесты покрывают UI AuthScreen и хук `useAuth`. План Batch 4 с Supabase не реализован.
-
-| # | ID | Описание | Ур. | Статус |
-|---|----|----------|-----|--------|
-| 1 | AUTH-001 | UI: успешный вход вызывает onLogin | Component | ✅ |
-| 2 | AUTH-002 | Данные пользователей изолированы | Integration | ❌ |
-| 3 | AUTH-003 | Выход очищает сессию, но не данные | Integration | ❌ |
-| 4 | AUTH-004 | Сессия сохраняется при перезагрузке | Integration | ❌ |
-| 5 | AUTH-005 | Неавторизованный не видит чужие данные | Integration | ❌ |
-| 6 | AUTH-006 | Регистрация создаёт новый контейнер данных | Integration | ❌ |
-| 7 | AUTH-007 | Валидация: email без @, пустой email, пароль < 4 | Component | ✅ |
-| 8 | AUTH-008 | Loading-состояние кнопки | Component | ✅ |
-
-**Реализовано: 14 тестов** (7 Component — `AuthScreen.test.tsx` + 7 Unit — `useAuth.test.ts`).
-Не реализовано: AUTH-002, AUTH-003, AUTH-004, AUTH-005, AUTH-006 (требуют реальной серверной авторизации/регистрации).
-Сценарии изоляции сессии (logout/reload) проверены косвенно в интеграционных тестах IT-002, IT-005.
+- `src/components/AuthScreen.test.tsx` содержит 12 тестов формы. Они покрывают вход, валидацию email и пароля от шести символов, ожидание ответа, регистрацию и запрос восстановления.
+- `src/hooks/useAuth.test.ts` содержит 8 тестов хука с моками Supabase. Проверяются начальное состояние, вход и отказ, регистрация с подтверждением, URL возврата Google на GitHub Pages, выход, запрос восстановления и получение пользователя.
+- Вход по email и выход с реальным Supabase проверяет Playwright. Регистрация по письму, смена пароля и вход через Google на опубликованном сайте проверены вручную. Изоляция записей и анонимный доступ проверены прямыми REST-запросами к реальному Supabase. [Результаты аудита](SECURITY.md)
 
 ---
 
 ## Batch 5 — Интеграционные пользовательские сценарии
 
-Реализовано: 14 тестов (0 unit + 14 integration). Файл: `src/integration.test.tsx`.
-MSW настроен для перехвата API SupportTipCard (блокировка остального трафика убрана).
-Все тесты используют `userEvent.type()` для надёжного ввода в jsdom.
-Для IT-002 использован отдельный DOM-container при повторном монтировании App для избежания дублирования элементов.
-Для IT-007 проверка кнопки «+ Новая запись» выполняется через `document.querySelectorAll('header')` — кнопка в шапке скрыта на пустом списке, но CTA-кнопка в EmptyState видна (это разные кнопки).
+В `src/integration.test.tsx` выполняются 22 теста React с моками Supabase Auth и таблицы записей. MSW перехватывает Advice Slip и MyMemory. Проверка POST и RLS на реальном Supabase относится к E2E и аудиту.
 
 | # | ID | Описание | Ур. | Статус |
 |---|----|----------|-----|--------|
 | 1 | IT-001 | Полный сценарий: login → create → list → delete | Integration | ✅ |
-| 2 | IT-002 | Сохранение/восстановление из localStorage | Integration | ✅ |
+| 2 | IT-002 | Загрузка записей из мока Supabase при повторном монтировании | Integration | ✅ |
 | 3 | IT-003 | Хронологическая сортировка записей | Integration | ✅ |
 | 4 | IT-004 | Редактирование: изменение + сохранение | Integration | ✅ |
 | 5 | IT-005 | Выход из аккаунта | Integration | ✅ |
@@ -196,27 +176,22 @@ MSW настроен для перехвата API SupportTipCard (блокир�
 | 11 | IT-011 | Отмена редактирования — без изменений | Integration | ✅ |
 | 12 | IT-012 | Отмена удаления — запись остаётся | Integration | ✅ |
 
-> **Технические детали реализации Batch 4/5:**
-> - **MSW**: `setupServer` без catch-all `http.all('*', ...)`. handlers для Advice Slip + MyMemory Translate.
-> - **localStorage**: polyfill через `Map<string, string>` в `test-setup.ts`. `clear()` очищает map.
-> - **userEvent**: все тесты используют `userEvent.setup()` + `user.type()` для надёжного ввода.
-> - **Изоляция**: `afterEach` вызывает `server.resetHandlers()` + `localStorage.clear()`.
-> - **IT-002**: повторный рендер App через отдельный DOM-container.
-> - **IT-007**: проверка header-кнопки через `querySelectorAll('header')`.
+Сценарии IT-001–IT-012 дают 14 тестов, включая три проверки видимости кнопки в IT-007. Ещё два теста проверяют смену аккаунта и сохранение нового пароля. Шесть сценариев Google OAuth покрывают восстановление сессии из `getSession`, ошибки callback в query и hash, ошибку обмена кода, возврат на localhost и отказ при запуске OAuth.
 
 ---
 
 ## Batch 6 — Playwright после деплоя
 
-12 сценариев в `tests/e2e/smoke.spec.ts`. Обычный запуск проверяет локальный URL `http://localhost:5173/cbt-diary/`. CI запускает весь набор после деплоя по URL GitHub Pages.
+14 сценариев в `tests/e2e/smoke.spec.ts`. Обычный запуск проверяет локальный URL `http://localhost:5173/cbt-diary/`. CI запускает весь набор после деплоя по URL GitHub Pages.
 
 | Категория | Проверки |
 |---|---|
 | Экран входа и ошибки | Загрузка гостевого экрана, неверный формат email, пароль короче шести символов, отказ реального Supabase для несуществующего аккаунта |
 | Дневник тестового аккаунта | Пустой дневник, вход, полный цикл создания, просмотра, редактирования и удаления, ошибки формы без обязательных полей |
 | Перезагрузка и выход | Восстановление сессии и записи после перезагрузки, сохранение изменений, отсутствие удалённой записи, выход и гостевой экран после перезагрузки |
+| Резервный совет | В браузере имитируются сетевой сбой Advice Slip и ответ MyMemory `429`. В обоих случаях показан локальный совет на русском. Авторизация и CRUD работают через реальный Supabase. |
 
-Для восьми сценариев нужен отдельный пустой Supabase-аккаунт с подтверждённым email. Задайте `SMOKE_TEST_EMAIL` и `SMOKE_TEST_PASSWORD` в `.env.local` либо в GitHub Actions Secrets. Локально без учётных данных выполняются четыре гостевых теста. GitHub Actions требует все переменные. Записи с уникальными маркерами удаляются через API после сценария или ошибки теста. Подробности настройки в [README.md](README.md#настройка-github-actions).
+Для десяти сценариев нужен отдельный пустой Supabase-аккаунт с подтверждённым email. Задайте `SMOKE_TEST_EMAIL` и `SMOKE_TEST_PASSWORD` в `.env.local` либо в GitHub Actions Secrets. Локально без учётных данных выполняются четыре гостевых теста. GitHub Actions требует все переменные. Записи с уникальными маркерами удаляются через API после сценария или ошибки теста. Подробности настройки в [README.md](README.md#настройка-github-actions).
 
 ---
 

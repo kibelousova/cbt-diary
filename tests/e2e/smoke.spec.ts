@@ -207,6 +207,42 @@ test.describe('Дневник с тестовым аккаунтом Supabase', 
     await expect(authForm(page)).toBeVisible();
   });
 
+  for (const unavailable of ['Advice Slip', 'MyMemory']) {
+    test(`показывает сохранённый совет при недоступности ${unavailable}`, async ({ page, entryTrigger }) => {
+      await page.route('https://api.adviceslip.com/advice?*', (route) =>
+        unavailable === 'Advice Slip'
+          ? route.abort('failed')
+          : route.fulfill({
+            headers: { 'Access-Control-Allow-Origin': '*' },
+            json: { slip: { advice: 'Take a short break.' } },
+          })
+      );
+      if (unavailable === 'MyMemory') {
+        await page.route('https://api.mymemory.translated.net/get?*', (route) =>
+          route.fulfill({
+            status: 429,
+            headers: { 'Access-Control-Allow-Origin': '*' },
+            json: {},
+          })
+        );
+      }
+
+      await login(page);
+      await createEntry(page, entryTrigger, 'Синтетическая запись для проверки совета', 'Тревога', 5);
+      const requestFailure = unavailable === 'Advice Slip'
+        ? page.waitForEvent('requestfailed', {
+          predicate: (request) => request.url().startsWith('https://api.adviceslip.com/advice?'),
+        })
+        : page.waitForResponse('https://api.mymemory.translated.net/get?*').then((response) => {
+          expect(response.status()).toBe(429);
+        });
+      await page.getByText(entryTrigger, { exact: true }).click();
+      await requestFailure;
+      await expect(page.getByText('(показывается сохранённый совет)', { exact: true })).toBeVisible();
+      await expect(page.getByText(/Это чувство временно|Ты уже сделал важный шаг|Не все мысли|Сфокусируйся|Ты справлялся раньше/)).toBeVisible();
+    });
+  }
+
   test('не сохраняет запись без триггера и мысли', async ({ page }) => {
     await login(page);
     const expectNoInsert = await watchInvalidEntrySubmission(page);

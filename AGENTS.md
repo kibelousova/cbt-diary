@@ -6,14 +6,15 @@
 
 ```bash
 cd cbt-diary
-npm install          # только если удалял node_modules
-npm run dev          # → http://localhost:5173
+npm ci               # установка по lockfile
+npm run dev          # → http://localhost:5173/cbt-diary/
 npm run build        # проверка сборки перед коммитом
-npm run test         # запуск всех тестов (vitest run)
+npm run test         # 112 тестов Vitest
 npm run test:e2e     # Playwright: localhost:5173/cbt-diary/ или SMOKE_BASE_URL
 ```
 
-Для полного smoke-набора задайте в `.env.local` переменные `SMOKE_TEST_EMAIL` и `SMOKE_TEST_PASSWORD` отдельного подтверждённого аккаунта. GitHub Actions запускает проверки под Node.js 24.
+Для всех 14 smoke-сценариев задайте в `.env.local` переменные `SMOKE_TEST_EMAIL` и `SMOKE_TEST_PASSWORD` отдельного пустого подтверждённого аккаунта. GitHub Actions запускает проверки под Node.js 24.
+Модульные тесты используют Vitest 4. Сборке нужен публичный ключ Supabase с префиксом `sb_publishable_`. Проверки безопасности описаны в [SECURITY.md](SECURITY.md).
 
 ## Структура
 
@@ -25,7 +26,8 @@ cbt-diary/
 │   ├── types.ts             ← ThoughtEntry, EMOTION_PRESETS
 │   ├── test-setup.ts        ← jest-dom matchers для тестов
 │   ├── hooks/
-│   │   └── useLocalStorage.ts
+│   │   ├── useAuth.ts       ← сессия Supabase
+│   │   └── useSupabaseData.ts ← CRUD записей владельца
 │   ├── components/
 │   │   ├── EntryCard.tsx    ← Карточка в ленте (цвет по интенсивности)
 │   │   ├── EntryForm.tsx    ← Форма создания/редактирования
@@ -37,8 +39,7 @@ cbt-diary/
 │   │   ├── EmptyState.tsx   ← Пустой экран с CTA
 │   │   ├── DeleteConfirmModal.tsx ← Модал удаления
 │   │   └── ui/              ← shadcn/ui компоненты
-│   ├── lib/utils.ts
-│   └── @/                   ← shadcn/ui base (не трогать)
+│   └── lib/                 ← клиент Supabase, типы базы и утилиты
 ├── package.json
 ├── vitest.config.ts         ← Конфигурация тестового окружения
 ├── vite.config.ts           ← Tailwind v4 плагин + @alias
@@ -48,7 +49,7 @@ cbt-diary/
 
 ## Правила
 
-### Документы (читать перед измененияами)
+### Документы (читать перед изменениями)
 1. `PRD.md` — функции, сценарии, что входит/не входит в v1
 2. `DESIGN.md` — цвета, типографика, компоненты, Do's/Don'ts
 3. `ARCHITECTURE.md` — структура данных, API-слой, авторизация
@@ -63,12 +64,12 @@ npm run build        # tsc -b && vite build — ОБЯЗАТЕЛЬНА пере�
 ### Тесты
 ```bash
 cd cbt-diary
-npm run test         # vitest run —单次运行, exit после завершения
-npm run test:watch   # vitest —交互 watch 模式
+npm run test         # разовый прогон Vitest
+npm run test:watch   # режим наблюдения Vitest
 ```
 
 > ⚠️ Тесты используют `jsdom` окружение. Файлы тестов — `*.test.{ts,tsx}` в `src/`.
-> Конфигурация — `vitest.config.ts`. Моки внешних API — через `msw` (Batch 3).
+> Конфигурация находится в `vitest.config.ts`. MSW подменяет внешние API советов. Локальные тесты Vitest используют моки Supabase, Playwright работает с реальным Supabase.
 > Полный план — `TEST_PLAN.md`.
 
 ### Особенности
@@ -84,7 +85,7 @@ npm run test:watch   # vitest —交互 watch 模式
 
 ### Что проверять после доработки
 1. `npm run build` — без ошибок
-2. `http://localhost:5173` — интерфейс работает, нет белого экрана
+2. `http://localhost:5173/cbt-diary/` — интерфейс открывается
 3. Supabase — записи сохраняются и загружаются после перезагрузки, доступ к ним есть только у владельца
 4. Цветовая кодировка — интенсивность отображается правильно
 5. Все 12 эмоций — SVG-иконки уникальны
@@ -97,5 +98,5 @@ npm run test:watch   # vitest —交互 watch 模式
 - Изменились зависимости/команды → **обновить этот файл**
 
 ### Функции и PRD
-- Не добавляй функции из `PRD.md` Section 5 без явного согласования с пользователем
+- Не добавляй функции вне согласованного объёма в `PRD.md` без явного разрешения пользователя
 - Для демо возможны mock-вход и mock-API-фичи — только после согласования

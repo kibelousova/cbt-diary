@@ -1,10 +1,6 @@
 # ARCHITECTURE.md — CBT Diary
 
-> Структура данных, слои, планировка на будущее.
-
-> **ИДЗ2, этап 1.** Локальная версия использует Supabase Auth и таблицу `public.thoughts` из [`supabase/schema.sql`](supabase/schema.sql), которую нужно выполнить в SQL Editor проекта. RLS ограничивает чтение и изменение строк их владельцем (`user_id`). Старые записи остаются в браузере под ключом `cbt-diary-entries` и автоматически в аккаунты не переносятся. Блоки ниже о mock-авторизации и localStorage описывают версию ИДЗ1.
->
-> **Google OAuth.** Supabase Auth принимает callback от Google и возвращает браузер на URL из текущего origin и Vite `BASE_URL`. Для этого в Supabase добавляются `http://localhost:5173/cbt-diary/` и `https://kibelousova.github.io/cbt-diary/`. Приложение ждёт обработки callback в SDK, читает сессию через `getSession()` и отслеживает дальнейшие изменения через `onAuthStateChange`. Политика из `public/privacy.html` копируется в корень сборки и доступна без сессии.
+> Актуальная архитектура ИДЗ2. React SPA размещается на GitHub Pages. Supabase предоставляет авторизацию и хранение дневника.
 
 ## Стек
 
@@ -13,9 +9,9 @@
 | Фреймворк | Vite 7 + React 19 (TSX) |
 | Сборка | @vitejs/plugin-react (Rollup) |
 | Стилизация | Tailwind CSS v4 + shadcn/ui (base-ui/react) |
-| Стейт | React useState + кастомный хук `useLocalStorage` |
-| Хранение | `localStorage` браузера (ключ `cbt-diary-entries`) |
-| Авторизация | **mock** — `localStorage` ключ `cbt-diary-auth` (см. ниже) |
+| Состояние | React state, `useAuth` и `useSupabaseData` |
+| Хранение записей | Supabase Postgres, таблица `public.thoughts` |
+| Авторизация | Supabase Auth по email и паролю или через Google |
 | Роутинг | Без роутера — state-based screens (`auth` / `list` / `create` / `detail`) |
 | Шрифт | CAKRA (заголовки) + Plus Jakarta Sans (основной текст, кириллица) |
 
@@ -25,11 +21,11 @@
 
 ```ts
 interface ThoughtEntry {
-  id: string;           // `${Date.now()}-${random}`
+  id: string;           // UUID записи в Supabase
   trigger: string;      // Ситуация/триггер
   thought: string;      // Автоматическая мысль
   emotion: string;      // Название эмоции (из пресета)
-  emotionEmoji: string; // Эмодзи — только для backward-compat с localStorage
+  emotionEmoji: string; // Эмодзи пресета, интерфейс использует SVG
   intensity: number;    // 1–10
   behavior: string;     // Поведение (опционально)
   createdAt: string;    // ISO-дата
@@ -37,31 +33,11 @@ interface ThoughtEntry {
 }
 ```
 
-### localStorage
+### Хранение и изоляция
 
-```js
-// Ключ:
-'cbt-diary-entries'
-
-// Значение:
-JSON.parse(localStorage.getItem('cbt-diary-entries')) // ThoughtEntry[]
-```
-
-### Ограничения localStorage
-
-| Ограничение | Описание |
-|-------------|----------|
-| Привязка к браузеру/устройству | Данные хранятся в конкретном браузере на конкретном устройстве. Не синхронизируются между устройствами. |
-| Отсутствие синхронизации | Если пользователь откроет дневник в другом браузере или на телефоне — данные будут пустыми (или отдельными). |
-| Ограничение объёма | ~5 МБ на домен. В текущем прототипе записи содержат только текст — этот лимит практически бесконечен для пользовательского сценария. |
-| Потеря данных | При полной очистке хранилища браузера (кэш, cookie, все данные сайта) все записи дневника безвозвратно удаляются. Резервное копирование отсутствует (план — экспорт в v2+). |
-| UI-потоковое хранилище | `localStorage` синхронный API — блокирует main thread при записи/чтении. Для текущего объёма данных (десятки записей) это незаметно. |
-
-### Миграция данных
-
-При добавлении новых полей в `ThoughtEntry`:
-1. Поля с дефолтами (`''`, `0`, `null`) — обратная совместимость не ломается
-2. Поля с обязательными значениями — нужна функция миграции в `useLocalStorage`
+- [Схема базы](supabase/schema.sql) создаёт таблицу `public.thoughts`. База генерирует UUID и начальные даты, триггер обновляет `updated_at` при изменении записи.
+- `useSupabaseData` загружает, сохраняет и удаляет записи через Supabase JS. Хук сопоставляет строки базы с `ThoughtEntry` и фильтрует операции по владельцу. На сервере RLS проверяет совпадение `auth.uid()` и `user_id`. Права на операции с таблицей выданы роли `authenticated`.
+- React монтирует `Diary` с ключом `userId`, поэтому при смене аккаунта его открытая запись и список сбрасываются. Старые записи ИДЗ1 под ключом `cbt-diary-entries` остаются в браузере без автоматического импорта.
 
 ### External API: SupportTipCard «Фокус поддержки»
 
@@ -125,49 +101,20 @@ JSON.parse(localStorage.getItem('cbt-diary-entries')) // ThoughtEntry[]
 - Состояния: `loading` («Подбираем поддерживающую мысль...»), `tip`, `error`.
 - Стиль: DESIGN.md — `bg: #FFFFFF`, `border: 1px solid #181A1F`, `borderRadius: 22px`, `padding: 20px`.
 
-### Mock-авторизация
+## Авторизация и сессия
 
-> ⚠️ **Внимание:** это **UI-прототип** без серверной проверки и криптографической защиты.
-> Данные сессии хранятся в localStorage в открытом виде. **Не используйте для production.**
-
-```ts
-interface AuthSession {
-  email: string;
-}
-```
-
-```js
-// Ключ:
-'cbt-diary-auth'
-
-// Значение (JSON):
-JSON.parse(localStorage.getItem('cbt-diary-auth')) // AuthSession | null
-
-// Если null — пользователь гость, показывается AuthScreen.
-// Если объект { email: "..." } — пользователь авторизован, показывается лента.
-```
-
-**Flow:**
-
-1. При загрузке `App.tsx` проверяет `isLoggedIn` через хук `useAuth`.
-2. Если `null` → рендерит `<AuthScreen>` (форма email + пароль).
-3. Валидация: email содержит `@`, пароль ≥ 4 символов.
-4. При успешном submit → `setTimeout(500ms)` → `localStorage.setItem('cbt-diary-auth', JSON.stringify({ email }))` → переход к `screen: 'list'`.
-5. При перезагрузке страницы сессия сохраняется (читается из `localStorage` при монтировании `App.tsx`).
-6. Кнопка «Выйти» в шапке → `localStorage.removeItem('cbt-diary-auth')` → `screen: 'auth'`. **Данные дневника (`cbt-diary-entries`) НЕ удаляются.**
-
-**Компоненты:**
-
-- `src/hooks/useAuth.ts` — хук, обёртка над `useLocalStorage` для ключа `cbt-diary-auth`.
-- `src/components/AuthScreen.tsx` — экран входа: карточка с email/password полями и кнопкой «Войти».
+- `AuthScreen` показывает вход, регистрацию с подтверждением email, запрос восстановления и форму нового пароля. `useAuth` вызывает Supabase Auth, выводит состояние загрузки и передаёт ошибку callback в интерфейс.
+- Для Google Supabase принимает callback провайдера и возвращает браузер на URL из текущего origin и Vite `BASE_URL`. В разрешённых URL Supabase указаны `http://localhost:5173/cbt-diary/` и `https://kibelousova.github.io/cbt-diary/`. Политика `public/privacy.html` доступна по подпути приложения.
+- При загрузке SDK обрабатывает callback. Хук ждёт `initialize()`, читает сессию через `getSession()` и реагирует на изменения через `onAuthStateChange`. Событие восстановления открывает форму нового пароля. Выход завершает локальную сессию и возвращает к форме входа.
+- SDK хранит сессию в `localStorage`. Ограничения браузерной сессии, implicit flow и результат прямой проверки RLS описаны в [SECURITY.md](SECURITY.md).
 
 ## Архитектура компонентов
 
 ```
-App (state container, screens: auth/list/create/detail)
-├── AuthScreen              ← экран входа (email + пароль, валидация, loading)
-├── useAuth                 ← хук управления сессией (cbt-diary-auth)
-├── useLocalStorage         ← generic хук для любого ключа localStorage
+App (загрузка, авторизация и Diary)
+├── AuthScreen              ← формы входа, регистрации и восстановления
+├── useAuth                 ← хук управления сессией Supabase
+├── useSupabaseData         ← CRUD записей владельца в Diary
 ├── SupportTipCard          ← внешнее API: Advice Slip → MyMemory Translate (только view mode)
 ├── EntryCard               ← список записей (лента, цветовая кодировка)
 ├── EntryForm               ← создание / редактирование
@@ -181,33 +128,11 @@ App (state container, screens: auth/list/create/detail)
 
 | screen | detailMode | отображается |
 |--------|-----------|-------------|
-| `'auth'` | — | `<AuthScreen>` — форма входа (email + пароль) |
+| `'auth'` | — | `<AuthScreen>` — формы авторизации и восстановления |
 | `'list'` | — | Список или EmptyState |
 | `'create'` | — | EntryForm (пустой) |
 | `'detail'` | `'view'` | EntryDetail (read-only) |
 | `'detail'` | `'edit'` | EntryForm (с данными) |
-
-## Слои (на будущее)
-
-```
-┌─────────────────────────────────┐
-│  Presentation (React components)│
-├─────────────────────────────────┤
-│  State Layer (useState + hooks) │
-├─────────────────────────────────┤
-│  Data Layer (localStorage)      │
-├─────────────────────────────────┤
-│  Future: API Layer (mock → real)│
-└─────────────────────────────────┘
-```
-
-### Mock API (предполагаемая архитектура)
-
-При подключении бэкенда:
-1. Выделить `useLocalStorage` в `DataStorage` интерфейс
-2. Заменить реализацию на `ApiStorage` с `fetch`
-3. Добавить `AuthProvider` для регистрации/входа
-4. Добавить `useThoughts` hook с серверным кэшированием
 
 ## CI/CD и развёртывание
 
@@ -218,12 +143,13 @@ App (state container, screens: auth/list/create/detail)
 Workflow запускается на `push` и `pull_request` в `main`.
 
 ```
-PR → main        ci (Vitest → lint → сборка)
-Push → main      ci (Vitest → lint → сборка → артефакт)
+PR → main        ci (Gitleaks → Vitest → lint → сборка)
+Push → main      ci (Gitleaks → Vitest → lint → сборка → артефакт)
                  → deploy (GitHub Pages) → smoke (Playwright по page_url)
 ```
 
-- Сборка получает публичные переменные Supabase из переменных репозитория. Тестовые email и пароль доступны только шагу Playwright из Actions Secrets.
+- Actions закреплены на полных SHA, checkout отключает сохранение Git-учётных данных. Gitleaks сканирует полную доступную историю с правилами по умолчанию.
+- Сборка получает публичные переменные Supabase из переменных репозитория и проверяет формат `sb_publishable_…`. Тестовые email и пароль доступны только шагу Playwright из Actions Secrets.
 - `pages: write` и `id-token: write` используются только в job деплоя. Прогоны для `main` выполняются последовательно, чтобы smoke успевал удалить свои записи до следующего деплоя. Устаревший запуск для того же PR отменяется.
 - Playwright использует обычный вход Supabase по email. Резервная очистка авторизуется отдельно под тем же тестовым аккаунтом и фильтрует записи по владельцу и уникальному маркеру.
 
@@ -240,7 +166,7 @@ export default defineConfig({
 Это влияет на:
 - HTML `<script>` / `<link>` теги → `/cbt-diary/assets/...`
 - CSS `url()` для шрифтов → `/cbt-diary/assets/...`
-- `index.html` entry point → `/cbt-diary/src/main.tsx`
+- HTML и публичные ресурсы доступны под `/cbt-diary/`, включая `/cbt-diary/privacy.html`.
 
 Шрифты размещены в `src/fonts/` (обработка через Vite asset pipeline).
 Файл `public/fonts/` сохранён для совместимости с локальной разработкой.
