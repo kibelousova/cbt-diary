@@ -115,6 +115,11 @@ npm run preview # локальный просмотр собранной вер�
    - Загрузка `dist/` как artifact через `actions/upload-pages-artifact@v3`
    - Публикация на GitHub Pages через `actions/deploy-pages@v4`
 
+3. **E2E Smoke Tests** — выполняется после успешного Deploy (только push в `main`):
+   - Установка Playwright Chromium + системные зависимости (`--with-deps`)
+   - `npm run test:e2e` — запуск 11 E2E smoke-тестов против опубликованного HTTPS-сайта
+   - При падении: артефакт `playwright-report/` (HTML-отчёт) с сохранением на 7 дней
+
 Результат: https://kibelousova.github.io/cbt-diary/
 
 ### Настройка GitHub Pages
