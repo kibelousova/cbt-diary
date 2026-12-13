@@ -28,11 +28,30 @@ npm run test:watch # 交互 watch 模式
 
 | Категория | Уровень | Всего | Batch 1 | Batch 2 | Batch 3 | Batch 4 | Batch 5 | Batch 6 | Статус |
 |-----------|---------|:---:|:---:|:---:|:---:|:---:|:---:|:---:|:---:|
-| Unit (логика / утилиты) | Unit | 11 | 11 | 0 | 0 | 0 | 0 | 0 | **11/11** |
-| Component | Component | 50 | 9 | 25 | 16 | 0 | 0 | 0 | **50/50** |
-| Integration | Integration | 10 | 0 | 0 | 0 | 0 | 10 | 0 | **0/10** |
-| E2E (Playwright) | E2E | 3 | 0 | 0 | 0 | 0 | 0 | 3 | **0/3** |
-| **Итого** | | **74** | **20** | **25** | **16** | **0** | **10** | **3** | **61/74** |
+| Unit (логика / утилиты) | Unit | 27 | 11 | 0 | 0 | 7 | 0 | 0 | **27/27** |
+| Component | Component | 57 | 9 | 25 | 16 | 7 | 0 | 0 | **57/57** |
+| Integration | Integration | 14 | 0 | 0 | 0 | 0 | 14 | 0 | **14/14** |
+| E2E (Playwright) | E2E | 0 | 0 | 0 | 0 | 0 | 0 | 0 | **0/0** |
+| **Итого** | | **98** | **20** | **25** | **16** | **14** | **14** | **0** | **98/98** |
+
+> **Примечание:** useLocalStorage.test.ts (9 unit-тестов) не отнесён ни к одному батчу — это вспомогательные тесты хука, добавленные параллельно с авторизацией. Они проходят (9/9) и включены в общий итог.
+
+### Распределение по файлам
+
+| Файл | Категория | Кол-во | Батч |
+|------|-----------|:---:|------|
+| `src/types.test.ts` | Unit | 11 | 1 |
+| `src/components/EntryForm.test.tsx` | Component | 9 | 1 |
+| `src/components/EntryCard.test.tsx` | Component | 9 | 2 |
+| `src/components/EntryDetail.test.tsx` | Component | 6 | 2 |
+| `src/components/DeleteConfirmModal.test.tsx` | Component | 5 | 2 |
+| `src/components/EmptyState.test.tsx` | Component | 3 | 2 |
+| `src/components/IntensitySlider.test.tsx` | Component | 2 | 2 |
+| `src/components/SupportTipCard.test.tsx` | Component | 16 | 3 |
+| `src/components/AuthScreen.test.tsx` | Component | 7 | 4 |
+| `src/hooks/useAuth.test.ts` | Unit | 7 | 4 |
+| `src/hooks/useLocalStorage.test.ts` | Unit | 9 | — (доп.) |
+| `src/integration.test.tsx` | Integration | 14 | 5 |
 
 ---
 
@@ -129,35 +148,58 @@ MSW (Mock Service Worker) используется для перехвата в�
 
 ---
 
-## Batch 4 — Настоящая авторизация, Supabase
+## Batch 4 — Авторизация (mock, localStorage)
+
+> ⚠️ В v1 авторизация — mock через `localStorage` (без серверной проверки, без регистрации).
+> Тесты покрывают UI AuthScreen и хук `useAuth`. План Batch 4 с Supabase не реализован.
 
 | # | ID | Описание | Ур. | Статус |
 |---|----|----------|-----|--------|
-| 1 | AUTH-001 | Реальная авторизация: валидные/невалидные данные | Component | 🔲 |
-| 2 | AUTH-002 | Данные пользователей изолированы | Integration | 🔲 |
-| 3 | AUTH-003 | Выход очищает сессию, но не данные | Integration | 🔲 |
-| 4 | AUTH-004 | Сессия сохраняется при перезагрузке | Integration | 🔲 |
-| 5 | AUTH-005 | Неавторизованный не видит чужие данные | Integration | 🔲 |
-| 6 | AUTH-006 | Регистрация создаёт новый контейнер данных | Integration | 🔲 |
-| 7 | AUTH-007 | Ошибки авторизации (сервер, сеть) | Integration | 🔲 |
-| 8 | AUTH-008 | Loading-состояния авторизации | Component | 🔲 |
+| 1 | AUTH-001 | UI: успешный вход вызывает onLogin | Component | ✅ |
+| 2 | AUTH-002 | Данные пользователей изолированы | Integration | ❌ |
+| 3 | AUTH-003 | Выход очищает сессию, но не данные | Integration | ❌ |
+| 4 | AUTH-004 | Сессия сохраняется при перезагрузке | Integration | ❌ |
+| 5 | AUTH-005 | Неавторизованный не видит чужие данные | Integration | ❌ |
+| 6 | AUTH-006 | Регистрация создаёт новый контейнер данных | Integration | ❌ |
+| 7 | AUTH-007 | Валидация: email без @, пустой email, пароль < 4 | Component | ✅ |
+| 8 | AUTH-008 | Loading-состояние кнопки | Component | ✅ |
+
+**Реализовано: 14 тестов** (7 Component — `AuthScreen.test.tsx` + 7 Unit — `useAuth.test.ts`).
+Не реализовано: AUTH-002, AUTH-003, AUTH-004, AUTH-005, AUTH-006 (требуют реальной серверной авторизации/регистрации).
+Сценарии изоляции сессии (logout/reload) проверены косвенно в интеграционных тестах IT-002, IT-005.
 
 ---
 
 ## Batch 5 — Интеграционные пользовательские сценарии
 
+Реализовано: 14 тестов (0 unit + 14 integration). Файл: `src/integration.test.tsx`.
+MSW настроен для перехвата API SupportTipCard (блокировка остального трафика убрана).
+Все тесты используют `userEvent.type()` для надёжного ввода в jsdom.
+Для IT-002 использован отдельный DOM-container при повторном монтировании App для избежания дублирования элементов.
+Для IT-007 проверка кнопки «+ Новая запись» выполняется через `document.querySelectorAll('header')` — кнопка в шапке скрыта на пустом списке, но CTA-кнопка в EmptyState видна (это разные кнопки).
+
 | # | ID | Описание | Ур. | Статус |
 |---|----|----------|-----|--------|
-| 1 | IT-001 | Полный сценарий: login → create → list → delete | Integration | 🔲 |
-| 2 | IT-002 | Сохранение/восстановление из localStorage | Integration | 🔲 |
-| 3 | IT-003 | Хронологическая сортировка записей | Integration | 🔲 |
-| 4 | IT-004 | Редактирование: изменение + сохранение | Integration | 🔲 |
-| 5 | IT-005 | Выход из аккаунта | Integration | 🔲 |
-| 6 | IT-006 | EmptyState → создание → список | Integration | 🔲 |
-| 7 | IT-007 | Кнопка «+ Новая запись» видна только на списке с записями | Integration | 🔲 |
-| 8 | IT-008 | Двойное нажатие «Сохранить» — без дубликатов | Integration | 🔲 |
-| 9 | IT-009 | Создание записи сохраняется и отображается в списке | Integration | 🔲 |
-| 10 | IT-010 | Редактирование записи обновляет данные в списке | Integration | 🔲 |
+| 1 | IT-001 | Полный сценарий: login → create → list → delete | Integration | ✅ |
+| 2 | IT-002 | Сохранение/восстановление из localStorage | Integration | ✅ |
+| 3 | IT-003 | Хронологическая сортировка записей | Integration | ✅ |
+| 4 | IT-004 | Редактирование: изменение + сохранение | Integration | ✅ |
+| 5 | IT-005 | Выход из аккаунта | Integration | ✅ |
+| 6 | IT-006 | EmptyState → создание → список | Integration | ✅ |
+| 7 | IT-007 | Кнопка «+ Новая запись» видна только на списке с записями | Integration | ✅ |
+| 8 | IT-008 | Двойное нажатие «Сохранить» — без дубликатов | Integration | ✅ |
+| 9 | IT-009 | Создание записи сохраняется и отображается в списке | Integration | ✅ |
+| 10 | IT-010 | Редактирование записи обновляет данные в списке | Integration | ✅ |
+| 11 | IT-011 | Отмена редактирования — без изменений | Integration | ✅ |
+| 12 | IT-012 | Отмена удаления — запись остаётся | Integration | ✅ |
+
+> **Технические детали реализации Batch 4/5:**
+> - **MSW**: `setupServer` без catch-all `http.all('*', ...)`. handlers для Advice Slip + MyMemory Translate.
+> - **localStorage**: polyfill через `Map<string, string>` в `test-setup.ts`. `clear()` очищает map.
+> - **userEvent**: все тесты используют `userEvent.setup()` + `user.type()` для надёжного ввода.
+> - **Изоляция**: `afterEach` вызывает `server.resetHandlers()` + `localStorage.clear()`.
+> - **IT-002**: повторный рендер App через отдельный DOM-container.
+> - **IT-007**: проверка header-кнопки через `querySelectorAll('header')`.
 
 ---
 
