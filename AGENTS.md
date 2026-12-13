@@ -10,6 +10,7 @@ npm install          # только если удалял node_modules
 npm run dev          # → http://localhost:5173
 npm run build        # проверка сборки перед коммитом
 npm run test         # запуск всех тестов (vitest run)
+npm run test:e2e     # E2E smoke-тесты (Playwright) против SMOKE_BASE_URL
 ```
 
 ## Структура

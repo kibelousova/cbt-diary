@@ -14,12 +14,15 @@
 | **@testing-library/user-event** | 14.6.15 | Эмуляция действий пользователя |
 | **jsdom** | 24.1.3 | DOM-окружение для тестов |
 | **msw** | 2.15.0 | Mock Service Worker (Batch 3) |
-| **Playwright** | TBD | E2E-тесты (Batch 6) |
+| **Playwright** | 1.50+ | E2E-тесты (Batch 6) |
 
 **Команды:**
 ```bash
-npm run test      #单次运行所有测试（非 watch 模式）
-npm run test:watch # 交互 watch 模式
+npm run test        # Vitest — unit + component + integration тесты
+npm run test:watch  # Vitest — интерактивный watch-режим
+npm run test:e2e    # Playwright — E2E smoke-тесты против опубликованного сайта
+npm run test:e2e:headed  # Playwright — с видимым браузером (для отладки)
+npm run test:e2e:ui    # Playwright — Playwright Test UI
 ```
 
 ---
@@ -31,8 +34,8 @@ npm run test:watch # 交互 watch 模式
 | Unit (логика / утилиты) | Unit | 27 | 11 | 0 | 0 | 7 | 0 | 0 | **27/27** |
 | Component | Component | 57 | 9 | 25 | 16 | 7 | 0 | 0 | **57/57** |
 | Integration | Integration | 14 | 0 | 0 | 0 | 0 | 14 | 0 | **14/14** |
-| E2E (Playwright) | E2E | 0 | 0 | 0 | 0 | 0 | 0 | 0 | **0/0** |
-| **Итого** | | **98** | **20** | **25** | **16** | **14** | **14** | **0** | **98/98** |
+| E2E (Playwright) | E2E | 3 | 0 | 0 | 0 | 0 | 0 | 11 | **11/11** |
+| **Итого** | | **98** | **20** | **25** | **16** | **14** | **14** | **11** | **109/109** |
 
 > **Примечание:** useLocalStorage.test.ts (9 unit-тестов) не отнесён ни к одному батчу — это вспомогательные тесты хука, добавленные параллельно с авторизацией. Они проходят (9/9) и включены в общий итог.
 
@@ -203,13 +206,34 @@ MSW настроен для перехвата API SupportTipCard (блокир�
 
 ---
 
-## Batch 6 — Playwright (E2E после деплоя)
+## Batch 6 — Playwright (E2E после деплоя) ✅ РЕАЛИЗОВАНО
+
+Файл: `tests/e2e/smoke.spec.ts`
+
+Запуск: `SMOKE_BASE_URL=https://kibelousova.github.io/cbt-diary/ npm run test:e2e`
+
+Реализовано: 11 тестов в 5 описаниях. Все тесты независимы, используют уникальные тестовые данные, устойчивые локаторы по ролям/label.
 
 | # | ID | Описание | Ур. | Статус |
 |---|----|----------|-----|--------|
-| 1 | E2E-001 | Smoke: приложение загружается без белого экрана | E2E | 🔲 |
-| 2 | E2E-002 | Полный сценарий: login → create → list → detail → edit → delete | E2E | 🔲 |
-| 3 | E2E-003 | Валидация формы при пустых данных | E2E | 🔲 |
+| 1 | E2E-001a | Smoke: страница загружается, отображается AuthScreen | E2E | ✅ |
+| 2 | E2E-001b | Smoke: после входа показывается «Записей пока нет» | E2E | ✅ |
+| 3 | E2E-002 | Полный сценарий: login → create → list → detail → edit → delete | E2E | ✅ |
+| 4 | E2E-003a | Валидация: нельзя сохранить без триггера | E2E | ✅ |
+| 5 | E2E-003b | Валидация: нельзя сохранить без эмоции | E2E | ✅ |
+| 6 | NEG-001 | Негативный: email без @ не проходит валидацию | E2E | ✅ |
+| 7 | NEG-002 | Негативный: пароль < 4 символов не проходит валидацию | E2E | ✅ |
+| 8 | NEG-003 | Позитивный: вход с валидными данными | E2E | ✅ |
+| 9 | PERS-001 | Сессия сохраняется после перезагрузки страницы | E2E | ✅ |
+| 10 | PERS-002 | Записи сохраняются после перезагрузки и появляются в списке | E2E | ✅ |
+| 11 | LOGOUT-001 | Кнопка «Выйти» возвращает на AuthScreen | E2E | ✅ |
+
+> **Технические особенности реализации:**
+> - Слайдер интенсивности — кастомный div-based компонент без `<input>`. Playwright `getByLabel` не работает. Решение: `page.evaluate()` с dispatch MouseEvent на thumb-элемент (z-index: 10).
+> - Отправка форм — `form.requestSubmit()` через `page.evaluate()`, так как `press('Enter')` на textarea не всегда срабатывает в Chromium.
+> - Валидация авторизации — `requestSubmit()` на форме AuthScreen с проверкой рендера ошибки.
+> - Тестовые данные: SMOKE_TEST_EMAIL / SMOKE_TEST_PASSWORD через env vars. По умолчанию `test@cpt.diary` / `test123`.
+> - Запуск против: `https://kibelousova.github.io/cbt-diary/`
 
 ---
 

@@ -59,6 +59,13 @@ npm run test
 # 6. Watch-режим тестов
 npm run test:watch
 # → vitest (интерактивный)
+
+# 7. E2E smoke-тесты (Playwright)
+npm run test:e2e
+# → Playwright E2E против опубликованного сайта
+
+# 8. E2E в headed-режиме (для отладки)
+SMOKE_BASE_URL=https://kibelousova.github.io/cbt-diary/ npm run test:e2e:headed
 ```
 
 ## Структура проекта
