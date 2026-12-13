@@ -204,3 +204,43 @@ App (state container, screens: auth/list/create/detail)
 2. Заменить реализацию на `ApiStorage` с `fetch`
 3. Добавить `AuthProvider` для регистрации/входа
 4. Добавить `useThoughts` hook с серверным кэшированием
+
+## CI/CD и развёртывание
+
+### GitHub Actions Workflow
+
+Файл: `.github/workflows/ci-cd.yml`
+
+Два jobs в одном workflow, триггеры — `push` и `pull_request` на `main`:
+
+```
+PR → main       ci (test → lint → build) — проверка, без деплоя
+Push → main     ci (test → lint → build) — проверка
+                 └─► deploy (test → build → upload artifact → deploy-pages)
+```
+
+**Permissions:**
+- `contents: read` — для checkout
+- `pages: write` + `id-token: write` — только в job `deploy` (для GitHub Pages auth)
+
+**Concurrency:**
+- Группа по `head_ref` (PR) или `run_id` (push)
+- Предыдущий ран того же PR отменяется при новом коммите
+
+### Vite Base Path
+
+```ts
+// vite.config.ts
+export default defineConfig({
+  base: '/cbt-diary/',  // Идентично имени репозитория
+  // ...
+})
+```
+
+Это влияет на:
+- HTML `<script>` / `<link>` теги → `/cbt-diary/assets/...`
+- CSS `url()` для шрифтов → `/cbt-diary/assets/...`
+- `index.html` entry point → `/cbt-diary/src/main.tsx`
+
+Шрифты размещены в `src/fonts/` (обработка через Vite asset pipeline).
+Файл `public/fonts/` сохранён для совместимости с локальной разработкой.

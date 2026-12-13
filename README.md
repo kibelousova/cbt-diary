@@ -79,3 +79,59 @@ cbt-diary/
 ## Сторонние ресурсы
 
 Шрифты: Plus Jakarta Sans — [SIL Open Font License 1.1](LICENSE.fonts). CAKRA — источник лицензии не определён.
+
+## Сборка и публикация
+
+### Локальная сборка
+
+```bash
+npm run build   # tsc -b && vite build → dist/
+npm run preview # локальный просмотр собранной версии
+```
+
+Результат сборки — статические файлы в `dist/`. Все пути к ресурсам (JS, CSS, шрифты)
+автоматически преобразуются в относительные с базовым префиксом `/cbt-diary/`.
+
+### Автоматическая публикация (CI/CD)
+
+При каждом пуше в `main` или pull request в `main` запускается GitHub Actions workflow:
+
+1. **CI (Test & Build)** — на ubuntu-latest:
+   - Установка Node.js 20
+   - `npm ci` — установка зависимостей из lock-файла
+   - `npm run test` — запуск 98 автотестов (Vitest + jsdom)
+   - `npm run lint` — линтинг через oxlint
+   - `npm run build` — production-сборка
+
+2. **Deploy (GitHub Pages)** — выполняется только при push в `main`:
+   - Повторный запуск тестов и сборки
+   - Загрузка `dist/` как artifact через `actions/upload-pages-artifact@v3`
+   - Публикация на GitHub Pages через `actions/deploy-pages@v4`
+
+Результат: https://kibelousova.github.io/cbt-diary/
+
+### Настройка GitHub Pages
+
+Для работы автоматической публикации необходимо:
+
+1. **GitHub Settings → Pages → Source**: выбрать `GitHub Actions`
+2. **GitHub Settings → Pages → Environment**: подтвердить `github-pages`
+3. Убедиться, что в `vite.config.ts` установлено `base: '/cbt-diary/'`
+   (должно совпадать с именем репозитория)
+
+### Конфигурация Vite для подпути
+
+При публикации на `https://{user}.github.io/{repo}/` в `vite.config.ts`
+должна быть установлена опция `base`, равная `/<repo>/`. Это гарантирует,
+что все пути к статическим ресурсам (JS, CSS, шрифты) будут сгенерированы
+с правильным префиксом.
+
+```ts
+export default defineConfig({
+  base: '/cbt-diary/',  // ← должно совпадать с именем репозитория
+  // ...
+})
+```
+
+Шрифты из `src/fonts/` обрабатываются Vite как assets и попадают в `dist/assets/`
+с хешированными именами. В CSS URL-адреса трансформируются автоматически.
