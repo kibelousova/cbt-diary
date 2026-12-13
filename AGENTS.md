@@ -10,8 +10,10 @@ npm install          # только если удалял node_modules
 npm run dev          # → http://localhost:5173
 npm run build        # проверка сборки перед коммитом
 npm run test         # запуск всех тестов (vitest run)
-npm run test:e2e     # E2E smoke-тесты (Playwright) против SMOKE_BASE_URL
+npm run test:e2e     # Playwright: localhost:5173/cbt-diary/ или SMOKE_BASE_URL
 ```
+
+Для полного smoke-набора задайте в `.env.local` переменные `SMOKE_TEST_EMAIL` и `SMOKE_TEST_PASSWORD` отдельного подтверждённого аккаунта. GitHub Actions запускает проверки под Node.js 24.
 
 ## Структура
 
@@ -70,7 +72,7 @@ npm run test:watch   # vitest —交互 watch 模式
 > Полный план — `TEST_PLAN.md`.
 
 ### Особенности
-- **Данные**: `localStorage` с ключом `cbt-diary-entries`. Формат `ThoughtEntry` из `types.ts`.
+- **Данные**: Supabase Postgres, таблица `public.thoughts` с RLS по владельцу. Формат интерфейса — `ThoughtEntry` из `types.ts`.
 - **Цветовая кодировка**: `getIntensityLevel()` из `types.ts` → low(1-4) `#96F2D7`, medium(5-7) `#FFE066`, high(8-10) `#FFA8A8`
 - **Эмоции**: все 12 иконок в `EmotionIcon.tsx` уникальны, эмодзи в данных для compat с localStorage
 - **shadcn/ui**: компоненты в `@/components/ui/` (base-ui/react), `@/lib/utils.ts`
@@ -83,10 +85,10 @@ npm run test:watch   # vitest —交互 watch 模式
 ### Что проверять после доработки
 1. `npm run build` — без ошибок
 2. `http://localhost:5173` — интерфейс работает, нет белого экрана
-3. localStorage — данные сохраняются и загружаются
+3. Supabase — записи сохраняются и загружаются после перезагрузки, доступ к ним есть только у владельца
 4. Цветовая кодировка — интенсивность отображается правильно
 5. Все 12 эмоций — SVG-иконки уникальны
-6. **Обратная совместимость**: старые записи в localStorage не ломаются и корректно отображаются после обновлений
+6. Старые записи под ключом `cbt-diary-entries` остаются в браузере. В Supabase записи привязываются к подтверждённому аккаунту.
 
 ### Обновление документов
 - Изменилось поведение/функции → **обновить `PRD.md`**

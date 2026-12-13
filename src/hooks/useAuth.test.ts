@@ -1,105 +1,145 @@
-import { describe, it, expect, afterEach } from 'vitest';
-import { renderHook, act } from '@testing-library/react';
+// @vitest-environment-options {"url":"https://kibelousova.github.io/cbt-diary/"}
+import { afterEach, beforeEach, describe, it, expect, vi } from 'vitest';
+import { act, renderHook, waitFor } from '@testing-library/react';
 import { useAuth } from '@/hooks/useAuth';
+import { changeSession, createUser, mockSupabase, resetSupabaseState } from '@/test-mocks-supabase';
 
-/* ------------------------------------------------------------------ */
-/*  Хелпер                                                             */
-/* ------------------------------------------------------------------ */
-
-const AUTH_KEY = 'cbt-diary-auth';
-
-afterEach(() => {
-  localStorage.removeItem(AUTH_KEY);
+vi.mock('@/lib/supabase', async () => {
+  const { mockSupabase } = await import('@/test-mocks-supabase');
+  return { supabase: mockSupabase };
 });
 
-/* ------------------------------------------------------------------ */
-/*  useAuth — login / logout / сессия                                  */
-/* ------------------------------------------------------------------ */
+beforeEach(() => {
+  resetSupabaseState();
+  vi.stubEnv('BASE_URL', '/cbt-diary/');
+});
+afterEach(() => { vi.unstubAllEnvs(); });
 
-describe('useAuth — начальное состояние', () => {
-  it('isLoggedIn = false когда сессия отсутствует', () => {
+describe('useAuth — начальный статус', () => {
+  it('неавторизован по умолчанию', async () => {
     const { result } = renderHook(() => useAuth());
+
+    await waitFor(() => {
+      expect(result.current.loading).toBe(false);
+    });
     expect(result.current.isLoggedIn).toBe(false);
   });
+});
 
-  it('session = null когда сессия отсутствует', () => {
+describe('useAuth — вход', () => {
+  it('login устанавливает isLoggedIn=true при успешном входе', async () => {
     const { result } = renderHook(() => useAuth());
-    expect(result.current.session).toBeNull();
+
+    await waitFor(() => {
+      expect(result.current.loading).toBe(false);
+    });
+
+    createUser('user-1', 'test@example.com', 'password123');
+    await act(async () => { await result.current.login('test@example.com', 'password123'); });
+
+    expect(mockSupabase.auth.signInWithPassword).toHaveBeenCalledWith({
+      email: 'test@example.com',
+      password: 'password123',
+    });
+    expect(result.current.isLoggedIn).toBe(true);
+  });
+
+  it('login выбрасывает ошибку при неверных данных', async () => {
+    const { result } = renderHook(() => useAuth());
+
+    await waitFor(() => {
+      expect(result.current.loading).toBe(false);
+    });
+
+    await expect(
+      result.current.login('wrong@example.com', 'wrong')
+    ).rejects.toThrow('Invalid credentials');
   });
 });
 
-describe('useAuth — login', () => {
-  it('login сохраняет email в localStorage и устанавливает isLoggedIn', () => {
+describe('useAuth — регистрация', () => {
+  it('signUp возвращает пользователя и ждёт подтверждения email перед входом', async () => {
     const { result } = renderHook(() => useAuth());
+
+    await waitFor(() => {
+      expect(result.current.loading).toBe(false);
+    });
+
+    const data = await result.current.signUp('new@example.com', 'password123');
+
+    expect(mockSupabase.auth.signUp).toHaveBeenCalledWith({
+      email: 'new@example.com',
+      password: 'password123',
+      options: { emailRedirectTo: `${window.location.origin}/cbt-diary/` },
+    });
+    expect(data.user?.email).toBe('new@example.com');
+    expect(data.session).toBeNull();
     expect(result.current.isLoggedIn).toBe(false);
-
-    act(() => {
-      result.current.login('user@example.com');
-    });
-
-    expect(result.current.isLoggedIn).toBe(true);
-    expect(result.current.session).toEqual({ email: 'user@example.com' });
-    expect(JSON.parse(localStorage.getItem(AUTH_KEY)!)).toEqual({ email: 'user@example.com' });
-  });
-
-  it('login с пустым email', () => {
-    const { result } = renderHook(() => useAuth());
-    act(() => {
-      result.current.login('');
-    });
-    expect(result.current.isLoggedIn).toBe(true);
-    expect(result.current.session).toEqual({ email: '' });
   });
 });
 
-describe('useAuth — logout', () => {
-  it('logout удаляет сессию из localStorage', () => {
+describe('useAuth — Google OAuth', () => {
+  it('передаёт в Supabase адрес приложения на GitHub Pages с base path', async () => {
     const { result } = renderHook(() => useAuth());
-    act(() => {
-      result.current.login('test@example.com');
-    });
-    expect(result.current.isLoggedIn).toBe(true);
+    await waitFor(() => expect(result.current.loading).toBe(false));
 
-    act(() => {
-      result.current.logout();
-    });
+    await result.current.loginWithGoogle();
 
-    expect(result.current.isLoggedIn).toBe(false);
-    expect(result.current.session).toBeNull();
-    expect(localStorage.getItem(AUTH_KEY)).toBeNull();
-  });
-});
-
-describe('useAuth — восстановление из localStorage', () => {
-  it('восстанавливает сессию при монтировании', () => {
-    localStorage.setItem(AUTH_KEY, JSON.stringify({ email: 'recovered@example.com' }));
-    const { result } = renderHook(() => useAuth());
-    expect(result.current.isLoggedIn).toBe(true);
-    expect(result.current.session).toEqual({ email: 'recovered@example.com' });
-  });
-});
-
-describe('useAuth — повторный login после logout', () => {
-  it('после logout можно снова войти', () => {
-    const { result } = renderHook(() => useAuth());
-
-    // Вход
-    act(() => {
-      result.current.login('first@example.com');
-    });
-    expect(result.current.isLoggedIn).toBe(true);
-
-    // Выход
-    act(() => {
-      result.current.logout();
+    expect(mockSupabase.auth.signInWithOAuth).toHaveBeenCalledOnce();
+    expect(mockSupabase.auth.signInWithOAuth).toHaveBeenCalledWith({
+      provider: 'google',
+      options: { redirectTo: 'https://kibelousova.github.io/cbt-diary/' },
     });
     expect(result.current.isLoggedIn).toBe(false);
+  });
+});
 
-    // Новый вход
-    act(() => {
-      result.current.login('second@example.com');
+describe('useAuth — выход', () => {
+  it('logout устанавливает isLoggedIn=false', async () => {
+    changeSession(createUser('user-1', 'user@example.com', 'password123'), 'SIGNED_IN');
+
+    const { result } = renderHook(() => useAuth());
+
+    await waitFor(() => {
+      expect(result.current.loading).toBe(false);
     });
     expect(result.current.isLoggedIn).toBe(true);
-    expect(result.current.session).toEqual({ email: 'second@example.com' });
+
+    await act(async () => { await result.current.logout(); });
+
+    expect(mockSupabase.auth.signOut).toHaveBeenCalled();
+    expect(result.current.isLoggedIn).toBe(false);
+  });
+});
+
+describe('useAuth — восстановление пароля', () => {
+  it('resetPassword вызывает Supabase API', async () => {
+    const { result } = renderHook(() => useAuth());
+
+    await waitFor(() => {
+      expect(result.current.loading).toBe(false);
+    });
+
+    await result.current.resetPassword('user@example.com');
+
+    expect(mockSupabase.auth.resetPasswordForEmail).toHaveBeenCalledWith(
+      'user@example.com',
+      expect.objectContaining({ redirectTo: expect.stringContaining('/cbt-diary/') })
+    );
+  });
+});
+
+describe('useAuth — текущий пользователь', () => {
+  it('getCurrentUser возвращает пользователя из сессии', async () => {
+    changeSession(createUser('user-1', 'user@example.com', 'password123'), 'SIGNED_IN');
+
+    const { result } = renderHook(() => useAuth());
+
+    await waitFor(() => {
+      expect(result.current.loading).toBe(false);
+    });
+
+    const user = await result.current.getCurrentUser();
+    expect(user?.email).toBe('user@example.com');
   });
 });

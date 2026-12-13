@@ -1,306 +1,263 @@
-/**
- * E2E Smoke-тесты — опубликованное приложение CBT Diary.
- *
- * Запуск:
- *   npx playwright test                              — против baseURL из playwright.config.ts
- *   SMOKE_BASE_URL=https://kibelousova.github.io/cbt-diary/ npx playwright test
- *   SMOKE_TEST_EMAIL=test@cpt.diary SMOKE_TEST_PASSWORD=test123 npx playwright test
- */
-import { test, expect } from '@playwright/test';
+import { randomUUID } from 'node:crypto';
+import { test as base, expect } from '@playwright/test';
+import type { Locator, Page } from '@playwright/test';
+import { createClient } from '@supabase/supabase-js';
 
-/* ─── Конфигурация ─────────────────────────────────────────────── */
+const email = process.env.SMOKE_TEST_EMAIL;
+const password = process.env.SMOKE_TEST_PASSWORD;
 
-const SMOKE_BASE_URL = process.env.SMOKE_BASE_URL || 'http://localhost:5173';
-const EMAIL = process.env.SMOKE_TEST_EMAIL || 'test@cpt.diary';
-const PASSWORD = process.env.SMOKE_TEST_PASSWORD || 'test123';
-
-/* ─── Вспомогательные ──────────────────────────────────────────── */
-
-/**
- * Выполнить вход через Enter (form submit).
- */
-async function login(page: import('@playwright/test').Page) {
-  await page.getByLabel('Email').fill(EMAIL);
-  await page.getByLabel('Пароль').fill(PASSWORD);
-  await page.getByRole('textbox', { name: 'Пароль' }).press('Enter');
-  await expect(page.getByRole('heading', { name: 'Дневник автоматических мыслей', level: 1 })).toBeVisible({ timeout: 8000 });
+function testAccount() {
+  if (!email || !password) throw new Error('Требуются SMOKE_TEST_EMAIL и SMOKE_TEST_PASSWORD.');
+  return { email, password };
 }
 
-/**
- * Отправить форму записи через JavaScript (находит <form> внутри <div> с заголовком).
- */
-async function submitForm(page: import('@playwright/test').Page) {
-  await page.evaluate(() => {
-    const forms = document.querySelectorAll('form');
-    if (forms.length > 0) {
-      (forms[0] as HTMLFormElement).requestSubmit();
-    }
+async function removeTestEntry(trigger: string) {
+  const url = process.env.VITE_SUPABASE_URL;
+  const key = process.env.VITE_SUPABASE_PUBLISHABLE_KEY;
+  if (!url || !key) throw new Error('Для очистки E2E нужны публичные переменные Supabase.');
+
+  const client = createClient(url, key, {
+    auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false },
+    global: { fetch: (input, init) => fetch(input, { ...init, signal: AbortSignal.timeout(8000) }) },
   });
-  // Небольшая задержка для обработки React state
-  await page.waitForTimeout(600);
+  const { data: { user }, error: loginError } = await client.auth.signInWithPassword(testAccount());
+  if (loginError || !user) throw new Error('Supabase отклонил вход тестового аккаунта для очистки E2E.');
+
+  try {
+    await expect(async () => {
+      const { error } = await client.from('thoughts').delete().eq('user_id', user.id).eq('trigger', trigger);
+      if (error) throw new Error('Не удалось удалить тестовую запись в Supabase.');
+    }).toPass({ timeout: 10000 });
+  } finally {
+    await client.auth.signOut({ scope: 'local' });
+  }
 }
 
-/**
- * Установить значение слайдера интенсивности.
- * Слайдер — кастомный div-based компонент. onClick на thumb-элементе.
- * Dispatch'аем click на thumb, вычисляя x по проценту.
- *
- * @param page — Playwright Page
- * @param value — целевое значение 1–10
- */
-async function setIntensity(page: import('@playwright/test').Page, value: number) {
-  const pct = ((value - 1) / 9) * 100;
-
-  // Ищем thumb в форме: div.relative (контейнер) > div.absolute (thumb)
-  await page.evaluate((pct) => {
-    const labels = document.querySelectorAll('label');
-    for (const label of labels) {
-      if (label.textContent?.includes('Интенсивность')) {
-        const form = label.closest('form') as HTMLFormElement | null;
-        if (form) {
-          // thumb — div.absolute внутри div.relative
-          const container = form.querySelector('div.relative') as HTMLElement | null;
-          if (container) {
-            const thumbs = container.querySelectorAll('div.absolute');
-            for (const thumb of thumbs) {
-              const style = window.getComputedStyle(thumb);
-              if (style.zIndex === '10') {
-                // Это thumb (z-index: 10)
-                const containerRect = container.getBoundingClientRect();
-                const x = containerRect.left + (containerRect.width * pct) / 100;
-                const y = containerRect.top + containerRect.height / 2;
-                thumb.dispatchEvent(new MouseEvent('click', {
-                  clientX: x, clientY: y, bubbles: true,
-                }));
-                return;
-              }
-            }
-          }
-        }
+const test = base.extend<{ entryTrigger: string }>({
+  entryTrigger: async ({ page }, runTest) => {
+    const trigger = `CBT-E2E-${randomUUID()}`;
+    try {
+      await runTest(trigger);
+    } finally {
+      try {
+        await page.close();
+      } finally {
+        // A fresh API session also works after UI logout or a browser failure.
+        await removeTestEntry(trigger);
       }
     }
-  }, pct);
-  await page.waitForTimeout(300);
+  },
+});
+
+const diary = (page: Page) => page.getByRole('heading', { name: 'Дневник автоматических мыслей', level: 1 });
+const authForm = (page: Page) => page.getByRole('heading', { name: 'Дневник автоматических мыслей', level: 2 });
+const newEntryButton = (page: Page) => page.getByRole('button', { name: '+ Новая запись', exact: true });
+const saveButton = (page: Page) => page.getByRole('button', { name: 'Сохранить', exact: true });
+const loginButton = (page: Page) => page.getByRole('button', { name: 'Войти', exact: true });
+
+// Fill through the DOM so the credential is not included in Playwright action titles or error logs.
+async function fillCredentialField(field: Locator, value: string) {
+  await expect(field).toBeEditable();
+  await field.evaluate((input, text) => {
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set?.call(input, text);
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+  }, value);
 }
 
-/* ─── E2E-001: Smoke — приложение загружается без белого экрана ── */
+async function login(page: Page) {
+  const account = testAccount();
+  await page.goto('./');
+  try {
+    await fillCredentialField(page.getByLabel('Email', { exact: true }), account.email);
+    await fillCredentialField(page.getByLabel('Пароль', { exact: true }), account.password);
+    await loginButton(page).click();
+    await diary(page).waitFor({ state: 'visible', timeout: 10000 });
+  } catch {
+    // Drop the credential fields before Playwright collects its failure context.
+    await page.close().catch(() => undefined);
+    throw new Error('Дневник не открылся после входа. Проверьте email, пароль и подтверждение тестового аккаунта.');
+  }
+}
 
-test.describe('E2E-001 — Smoke: приложение загружается', () => {
-  test('страница открывается и отображает экран авторизации', async ({ page }) => {
-    await page.goto(SMOKE_BASE_URL);
+async function setIntensity(page: Page, value: number) {
+  const thumb = page.getByTestId('intensity-thumb');
+  await thumb.scrollIntoViewIfNeeded();
+  const track = await thumb.locator('..').boundingBox();
+  const handle = await thumb.boundingBox();
+  if (!track || !handle) throw new Error('Слайдер интенсивности не виден.');
+  await page.mouse.move(handle.x + handle.width / 2, handle.y + handle.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(track.x + track.width * (value - 1) / 9, track.y + track.height / 2, { steps: 5 });
+  await page.mouse.up();
+}
 
-    await expect(
-      page.getByRole('heading', { name: 'Дневник автоматических мыслей', level: 2 })
-    ).toBeVisible();
+async function createEntry(page: Page, trigger: string, thought: string, emotion: string, intensity: number, behavior = '') {
+  await newEntryButton(page).click();
+  await page.getByLabel('Ситуация / Триггер *', { exact: true }).fill(trigger);
+  await page.getByLabel('Автоматическая мысль *', { exact: true }).fill(thought);
+  await page.getByRole('button', { name: emotion, exact: true }).click();
+  await setIntensity(page, intensity);
+  await page.getByLabel('Поведение (необязательно)', { exact: true }).fill(behavior);
+  await saveButton(page).click();
+  // Text locators can match the populated textarea while the POST is still in flight.
+  await expect(newEntryButton(page)).toBeVisible();
+  await expect(page.getByText(trigger, { exact: true })).toBeVisible();
+}
 
-    await expect(page.getByLabel('Email')).toBeVisible();
-    await expect(page.getByLabel('Пароль')).toBeVisible();
-    await expect(page.getByRole('button', { name: 'Войти' })).toBeVisible();
-  });
-
-  test('показывается сообщение «Записей пока нет» после входа на пустом аккаунте', async ({ page }) => {
-    await page.goto(SMOKE_BASE_URL);
-    await login(page);
-    await expect(page.getByRole('heading', { name: 'Записей пока нет' })).toBeVisible({ timeout: 5000 });
-  });
-});
-
-/* ─── E2E-002: Полный пользовательский сценарий ──────────────────── */
-
-test.describe('E2E-002 — Полный сценарий: login → create → list → detail → edit → delete', () => {
-  test('пользователь создаёт, просматривает, редактирует и удаляет запись', async ({ page }) => {
-    const trigger = 'Тестовая ситуация E2E — совещание';
-    const thought = 'Тестовая мысль: все на меня злятся';
-    const emotionLabel = 'Тревога';
-    const intensity = 7;
-    const behavior = 'Молчал и ждал';
-
-    // ── Login ──
-    await page.goto(SMOKE_BASE_URL);
-    await login(page);
-
-    // ── Create entry ──
-    await expect(page.getByRole('heading', { name: 'Записей пока нет' })).toBeVisible({ timeout: 5000 });
-    await page.getByRole('button', { name: '+ Новая запись' }).click();
-
-    // Заполняем форму
-    await page.getByLabel('Ситуация / Триггер *').fill(trigger);
-    await page.getByLabel('Автоматическая мысль *').fill(thought);
-
-    // Выбираем эмоцию
-    await page.getByRole('button', { name: emotionLabel }).click();
-
-    // Устанавливаем интенсивность
-    await setIntensity(page, intensity);
-
-    // Необязательное поле поведение
-    await page.getByLabel('Поведение (необязательно)').fill(behavior);
-
-    // Отправляем форму
-    await submitForm(page);
-
-    // ── Verify in list ──
-    await expect(page.getByText(trigger)).toBeVisible({ timeout: 5000 });
-
-    // ── Click card → detail view ──
-    await page.getByText(trigger).click();
-
-    await expect(page.getByText(trigger)).toBeVisible();
-    await expect(page.getByText(thought)).toBeVisible();
-    await expect(page.getByText(emotionLabel)).toBeVisible();
-    await expect(page.getByText(`${intensity} / 10`)).toBeVisible();
-    await expect(page.getByText(behavior)).toBeVisible();
-
-    // ── Edit entry ──
-    const newThought = 'Отредактированная мысль';
-    const newIntensity = 3;
-
-    await page.getByRole('button', { name: 'Редактировать' }).click();
-    await page.getByLabel('Автоматическая мысль *').fill(newThought);
-    await setIntensity(page, newIntensity);
-
-    await submitForm(page);
-
-    await expect(page.getByText(newThought)).toBeVisible({ timeout: 5000 });
-
-    // ── Delete entry ──
-    await page.getByRole('button', { name: 'Удалить' }).click();
-    await expect(page.getByRole('dialog')).toBeVisible();
-    await expect(page.getByRole('heading', { name: 'Удалить запись?' })).toBeVisible();
-    await page.getByRole('button', { name: 'Удалить' }).click();
-    await expect(page.getByRole('heading', { name: 'Записей пока нет' })).toBeVisible({ timeout: 5000 });
-  });
-});
-
-/* ─── E2E-003: Валидация формы ─────────────────────────────────── */
-
-test.describe('E2E-003 — Валидация формы при пустых данных', () => {
-  test('нельзя сохранить форму без триггера', async ({ page }) => {
-    await page.goto(SMOKE_BASE_URL);
-    await login(page);
-
-    await expect(page.getByRole('heading', { name: 'Записей пока нет' })).toBeVisible({ timeout: 5000 });
-    await page.getByRole('button', { name: '+ Новая запись' }).click();
-
-    await page.getByRole('button', { name: 'Радость' }).click();
-    await submitForm(page);
-
-    await expect(page.getByText('Укажите ситуацию/триггер')).toBeVisible();
-    await expect(page.getByText('Запишите автоматическую мысль')).toBeVisible();
-  });
-
-  test('нельзя сохранить без выбранный эмоции', async ({ page }) => {
-    await page.goto(SMOKE_BASE_URL);
-    await login(page);
-
-    await expect(page.getByRole('heading', { name: 'Записей пока нет' })).toBeVisible({ timeout: 5000 });
-    await page.getByRole('button', { name: '+ Новая запись' }).click();
-
-    await page.getByLabel('Ситуация / Триггер *').fill('Триггер теста');
-    await page.getByLabel('Автоматическая мысль *').fill('Мысль теста');
-
-    await submitForm(page);
-    await expect(page.getByText('Выберите эмоцию')).toBeVisible();
-  });
-});
-
-/* ─── Негативные сценарии авторизации ────────────────────────────── */
-
-test.describe('Негативные сценарии авторизации', () => {
-  test('нельзя войти с email без @', async ({ page }) => {
-    await page.goto(SMOKE_BASE_URL);
-
-    await page.getByLabel('Email').fill('not-an-email');
-    await page.getByLabel('Пароль').fill('test123');
-
-    // Submit form via evaluate to bypass Playwright's click interception
-    await page.evaluate(() => {
-      const form = document.querySelector('form');
-      if (form) (form as HTMLFormElement).requestSubmit();
-    });
-
-    // Give React time to update state and render error
-    await page.waitForTimeout(500);
-
-    // Ошибка: 'Введите корректный email'
-    // Пробуем несколько вариантов текста
-    const hasError = await page.locator('p').filter({ hasText: /корректный/i }).isVisible().catch(() => false);
-    if (hasError) {
-      await expect(page.locator('p').filter({ hasText: /корректный/i })).toBeVisible();
+async function watchInvalidEntrySubmission(page: Page) {
+  let insertAttempts = 0;
+  await page.route('**/rest/v1/thoughts*', async (route) => {
+    if (route.request().method() === 'POST') {
+      insertAttempts++;
+      await route.abort();
     } else {
-      // Fallback: проверяем что на странице ошибка каким-либо образом
-      // или что текст не пустой (т.е. валидация не заблокировала вход полностью)
-      await expect(page.getByRole('heading', { name: 'Дневник автоматических мыслей', level: 1 })).not.toBeVisible({ timeout: 3000 });
+      await route.continue();
     }
   });
+  return () => expect(insertAttempts).toBe(0);
+}
 
-  test('нельзя войти с коротким паролем (< 4 символа)', async ({ page }) => {
-    await page.goto(SMOKE_BASE_URL);
-
-    await page.getByLabel('Email').fill('test@example.com');
-    await page.getByLabel('Пароль').fill('abc');
-    await page.getByRole('button', { name: 'Войти' }).click();
-
-    await expect(page.getByText('Пароль должен содержать минимум 4 символа')).toBeVisible();
+test.describe('Экран входа и ошибки авторизации', () => {
+  test('открывает экран авторизации без сессии', async ({ page }) => {
+    await page.goto('./');
+    await expect(authForm(page)).toBeVisible();
+    await expect(page.getByLabel('Email', { exact: true })).toBeVisible();
+    await expect(page.getByLabel('Пароль', { exact: true })).toBeVisible();
+    await expect(loginButton(page)).toBeVisible();
   });
 
-  test('можно войти с валидными данными', async ({ page }) => {
-    await page.goto(SMOKE_BASE_URL);
-
-    await page.getByLabel('Email').fill(EMAIL);
-    await page.getByLabel('Пароль').fill(PASSWORD);
-    await page.getByRole('button', { name: 'Войти' }).click();
-
-    await expect(page.getByRole('heading', { name: 'Дневник автоматических мыслей', level: 1 })).toBeVisible({ timeout: 8000 });
-  });
-});
-
-/* ─── Сценарии persistence / reload ──────────────────────────────── */
-
-test.describe('Поведение после перезагрузки страницы', () => {
-  test('данные сессии сохраняются при перезагрузке', async ({ page }) => {
-    await page.goto(SMOKE_BASE_URL);
-    await login(page);
-    await page.reload({ waitUntil: 'domcontentloaded' });
-    await expect(page.getByRole('heading', { name: 'Дневник автоматических мыслей', level: 1 })).toBeVisible({ timeout: 8000 });
+  test('не принимает email без @', async ({ page }) => {
+    await page.goto('./');
+    await page.getByLabel('Email', { exact: true }).fill('not-an-email');
+    await page.getByLabel('Пароль', { exact: true }).fill(randomUUID());
+    await loginButton(page).click();
+    await expect(page.getByText('Введите корректный email', { exact: true })).toBeVisible();
+    await expect(diary(page)).toHaveCount(0);
   });
 
-  test('записи сохраняются после перезагрузки и появляются в списке', async ({ page }) => {
-    const trigger = 'Persist test trigger E2E';
-    const thought = 'Persist test thought E2E';
-    const emotionLabel = 'Спокойствие';
+  test('не принимает пароль короче шести символов', async ({ page }) => {
+    await page.goto('./');
+    await page.getByLabel('Email', { exact: true }).fill('validation@example.com');
+    await page.getByLabel('Пароль', { exact: true }).fill(randomUUID().slice(0, 3));
+    await loginButton(page).click();
+    await expect(page.getByText('Пароль должен содержать минимум 6 символов', { exact: true })).toBeVisible();
+    await expect(diary(page)).toHaveCount(0);
+  });
 
-    await page.goto(SMOKE_BASE_URL);
-    await login(page);
-
-    await expect(page.getByRole('heading', { name: 'Записей пока нет' })).toBeVisible({ timeout: 5000 });
-    await page.getByRole('button', { name: '+ Новая запись' }).click();
-
-    await page.getByLabel('Ситуация / Триггер *').fill(trigger);
-    await page.getByLabel('Автоматическая мысль *').fill(thought);
-    await page.getByRole('button', { name: emotionLabel }).click();
-    await setIntensity(page, 5);
-    await page.getByLabel('Поведение (необязательно)').fill('');
-    await submitForm(page);
-
-    await expect(page.getByText(trigger)).toBeVisible({ timeout: 5000 });
-
-    // ── Reload ──
-    await page.reload({ waitUntil: 'domcontentloaded' });
-
-    await expect(page.getByText(trigger)).toBeVisible({ timeout: 8000 });
+  test('показывает отказ Supabase для несуществующего аккаунта', async ({ page }) => {
+    await page.goto('./');
+    await page.getByLabel('Email', { exact: true }).fill(`cbt-smoke-${randomUUID()}@example.com`);
+    await page.getByLabel('Пароль', { exact: true }).fill(randomUUID());
+    const rejected = page.waitForResponse((response) =>
+      new URL(response.url()).pathname === '/auth/v1/token' && response.request().method() === 'POST'
+    );
+    await loginButton(page).click();
+    expect((await rejected).status()).toBe(400);
+    await expect(page.getByRole('alert')).toHaveText(/invalid login credentials/i);
+    await expect(diary(page)).toHaveCount(0);
   });
 });
 
-/* ─── Выход из аккаунта ─────────────────────────────────────────── */
+test.describe('Дневник с тестовым аккаунтом Supabase', { tag: '@account' }, () => {
+  test.skip(!email || !password, 'Настройте SMOKE_TEST_EMAIL и SMOKE_TEST_PASSWORD для локального запуска.');
 
-test.describe('Выход из аккаунта', () => {
-  test('кнопка «Выйти» возвращает на AuthScreen', async ({ page }) => {
-    await page.goto(SMOKE_BASE_URL);
+  test('показывает пустое состояние на пустом тестовом аккаунте', async ({ page }) => {
     await login(page);
-    await page.getByRole('button', { name: 'Выйти' }).click();
-    await expect(page.getByRole('heading', { name: 'Дневник автоматических мыслей', level: 2 })).toBeVisible({ timeout: 5000 });
-    await expect(page.getByLabel('Email')).toBeVisible();
-    await expect(page.getByLabel('Пароль')).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Записей пока нет', exact: true })).toBeVisible();
+  });
+
+  test('входит, создаёт и редактирует запись, проверяет её после перезагрузки, удаляет и выходит', async ({ page, entryTrigger }) => {
+    await login(page);
+    const thought = 'Синтетическая мысль для smoke-теста';
+    const newThought = 'Отредактированная синтетическая мысль';
+    const behavior = 'Вымышленная реакция';
+    await createEntry(page, entryTrigger, thought, 'Тревога', 7, behavior);
+
+    await page.getByText(entryTrigger, { exact: true }).click();
+    const detailHeading = page.getByRole('heading', { name: 'Запись', exact: true });
+    await expect(detailHeading).toBeVisible();
+    await expect(page.getByText(thought, { exact: true })).toBeVisible();
+    await expect(page.getByText('Тревога', { exact: true })).toBeVisible();
+    await expect(page.getByText('7 / 10', { exact: true })).toBeVisible();
+    await expect(page.getByText(behavior, { exact: true })).toBeVisible();
+
+    await page.getByRole('button', { name: 'Редактировать', exact: true }).click();
+    await page.getByLabel('Автоматическая мысль *', { exact: true }).fill(newThought);
+    await setIntensity(page, 3);
+    await saveButton(page).click();
+    await expect(detailHeading).toBeVisible();
+    await expect(page.getByText(newThought, { exact: true })).toBeVisible();
+
+    await page.reload();
+    await page.getByText(entryTrigger, { exact: true }).click();
+    await expect(page.getByText(newThought, { exact: true })).toBeVisible();
+    await expect(page.getByText('3 / 10', { exact: true })).toBeVisible();
+
+    await page.getByRole('button', { name: 'Удалить', exact: true }).click();
+    const dialog = page.getByRole('dialog', { name: 'Удалить запись?' });
+    await expect(dialog).toBeVisible();
+    await dialog.getByRole('button', { name: 'Удалить', exact: true }).click();
+    await expect(dialog).not.toBeVisible();
+    await expect(newEntryButton(page)).toBeVisible();
+    await page.reload();
+    await expect(newEntryButton(page)).toBeVisible();
+    await expect(page.getByText(entryTrigger, { exact: true })).toHaveCount(0);
+
+    await page.getByRole('button', { name: 'Выйти', exact: true }).click();
+    await expect(authForm(page)).toBeVisible();
+  });
+
+  test('не сохраняет запись без триггера и мысли', async ({ page }) => {
+    await login(page);
+    const expectNoInsert = await watchInvalidEntrySubmission(page);
+    await newEntryButton(page).click();
+    await page.getByRole('button', { name: 'Радость', exact: true }).click();
+    await saveButton(page).click();
+    await expect(page.getByText('Укажите ситуацию/триггер', { exact: true })).toBeVisible();
+    await expect(page.getByText('Запишите автоматическую мысль', { exact: true })).toBeVisible();
+    expectNoInsert();
+  });
+
+  test('не сохраняет запись без выбранной эмоции', async ({ page }) => {
+    await login(page);
+    const expectNoInsert = await watchInvalidEntrySubmission(page);
+    await newEntryButton(page).click();
+    await page.getByLabel('Ситуация / Триггер *', { exact: true }).fill('Синтетическая ситуация');
+    await page.getByLabel('Автоматическая мысль *', { exact: true }).fill('Синтетическая мысль');
+    await saveButton(page).click();
+    await expect(page.getByText('Выберите эмоцию', { exact: true })).toBeVisible();
+    expectNoInsert();
+  });
+
+  test('принимает корректные email и пароль', async ({ page }) => {
+    await login(page);
+    await expect(page.getByRole('button', { name: 'Выйти', exact: true })).toBeVisible();
+  });
+
+  test('восстанавливает сессию после перезагрузки', async ({ page }) => {
+    await login(page);
+    await page.reload();
+    await expect(diary(page)).toBeVisible();
+  });
+
+  test('восстанавливает записанные данные после перезагрузки', async ({ page, entryTrigger }) => {
+    await login(page);
+    const thought = 'Синтетическая запись для проверки перезагрузки';
+    await createEntry(page, entryTrigger, thought, 'Спокойствие', 5);
+    await page.reload();
+    await page.getByText(entryTrigger, { exact: true }).click();
+    await expect(page.getByText(thought, { exact: true })).toBeVisible();
+    await expect(page.getByText('5 / 10', { exact: true })).toBeVisible();
+  });
+
+  test('выходит из аккаунта и остаётся на экране входа после перезагрузки', async ({ page }) => {
+    await login(page);
+    await page.getByRole('button', { name: 'Выйти', exact: true }).click();
+    await expect(authForm(page)).toBeVisible();
+    await page.reload();
+    await expect(authForm(page)).toBeVisible();
+    await expect(page.getByLabel('Email', { exact: true })).toBeVisible();
+    await expect(page.getByLabel('Пароль', { exact: true })).toBeVisible();
+    await expect(diary(page)).toHaveCount(0);
   });
 });

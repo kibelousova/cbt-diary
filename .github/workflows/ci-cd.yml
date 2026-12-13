@@ -6,10 +6,10 @@ on:
   pull_request:
     branches: [main]
 
-# Cancel in-progress runs for the same PR when new commits are pushed
+# Let smoke tests on main finish their cleanup before another run deploys.
 concurrency:
-  group: ${{ github.workflow }}-${{ github.head_ref || github.run_id }}
-  cancel-in-progress: true
+  group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:
   contents: read
@@ -26,7 +26,7 @@ jobs:
       - name: Setup Node.js
         uses: actions/setup-node@v4
         with:
-          node-version: 20
+          node-version: 24
           cache: npm
 
       - name: Install dependencies
@@ -39,7 +39,19 @@ jobs:
         run: npm run lint
 
       - name: Build production bundle
-        run: npm run build
+        env:
+          VITE_SUPABASE_URL: ${{ vars.VITE_SUPABASE_URL }}
+          VITE_SUPABASE_PUBLISHABLE_KEY: ${{ vars.VITE_SUPABASE_PUBLISHABLE_KEY }}
+        run: |
+          : "${VITE_SUPABASE_URL:?Set the repository variable VITE_SUPABASE_URL}"
+          : "${VITE_SUPABASE_PUBLISHABLE_KEY:?Set the repository variable VITE_SUPABASE_PUBLISHABLE_KEY}"
+          npm run build
+
+      - name: Upload tested build for Pages
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: dist
 
   deploy:
     name: Deploy to GitHub Pages
@@ -53,30 +65,9 @@ jobs:
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
+    outputs:
+      page_url: ${{ steps.deployment.outputs.page_url }}
     steps:
-      - name: Checkout repository
-        uses: actions/checkout@v4
-
-      - name: Setup Node.js
-        uses: actions/setup-node@v4
-        with:
-          node-version: 20
-          cache: npm
-
-      - name: Install dependencies
-        run: npm ci
-
-      - name: Run tests
-        run: npm run test
-
-      - name: Build production bundle
-        run: npm run build
-
-      - name: Upload dist artifact for Pages
-        uses: actions/upload-pages-artifact@v3
-        with:
-          path: dist
-
       - name: Deploy to GitHub Pages
         id: deployment
         uses: actions/deploy-pages@v4
@@ -94,7 +85,7 @@ jobs:
       - name: Setup Node.js
         uses: actions/setup-node@v4
         with:
-          node-version: 20
+          node-version: 24
           cache: npm
 
       - name: Install dependencies
@@ -105,10 +96,14 @@ jobs:
 
       - name: Run E2E smoke tests against deployed site
         env:
-          SMOKE_BASE_URL: https://kibelousova.github.io/cbt-diary/
-          SMOKE_TEST_EMAIL: test@cpt.diary
-          SMOKE_TEST_PASSWORD: test123
-        run: npm run test:e2e
+          SMOKE_BASE_URL: ${{ needs.deploy.outputs.page_url }}
+          SMOKE_TEST_EMAIL: ${{ secrets.SMOKE_TEST_EMAIL }}
+          SMOKE_TEST_PASSWORD: ${{ secrets.SMOKE_TEST_PASSWORD }}
+          VITE_SUPABASE_URL: ${{ vars.VITE_SUPABASE_URL }}
+          VITE_SUPABASE_PUBLISHABLE_KEY: ${{ vars.VITE_SUPABASE_PUBLISHABLE_KEY }}
+        run: |
+          : "${SMOKE_BASE_URL:?Deploy did not publish a page URL}"
+          npm run test:e2e
 
       - name: Upload Playwright report on failure
         if: failure()
@@ -116,4 +111,5 @@ jobs:
         with:
           name: playwright-report
           path: playwright-report/
+          if-no-files-found: ignore
           retention-days: 7

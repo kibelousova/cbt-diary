@@ -1,7 +1,7 @@
-import { useState, useEffect } from 'react';
+import { useState } from 'react';
 import type { ThoughtEntry } from '@/types';
-import { useLocalStorage } from '@/hooks/useLocalStorage';
 import { useAuth } from '@/hooks/useAuth';
+import { useSupabaseData } from '@/hooks/useSupabaseData';
 import { Button } from '@/components/ui/button';
 import EntryCard from '@/components/EntryCard';
 import EntryForm from '@/components/EntryForm';
@@ -10,29 +10,43 @@ import DeleteConfirmModal from '@/components/DeleteConfirmModal';
 import EmptyState from '@/components/EmptyState';
 import AuthScreen from '@/components/AuthScreen';
 
-type Screen = 'auth' | 'list' | 'create' | 'detail';
+type Screen = 'list' | 'create' | 'detail';
+
+function LoadingScreen() {
+  return (
+    <div className="min-h-screen flex items-center justify-center">
+      <p style={{ color: '#5C6470' }}>Загрузка...</p>
+    </div>
+  );
+}
 
 function App() {
-  const { storedValue: entries, setValue: setEntries } = useLocalStorage<ThoughtEntry[]>(
-    'cbt-diary-entries',
-    []
-  );
-  const { isLoggedIn, login, logout } = useAuth();
+  const { userId, loading, isRecoveringPassword, callbackError, login, loginWithGoogle, signUp, logout, resetPassword, updatePassword } = useAuth();
 
-  const [screen, setScreen] = useState<Screen>('auth');
+  if (loading) return <LoadingScreen />;
+  if (!userId || isRecoveringPassword) {
+    return (
+      <AuthScreen
+        key={isRecoveringPassword ? 'recovery' : 'auth'}
+        initialError={callbackError}
+        onLogin={async (email, password) => { await login(email, password); }}
+        onGoogleLogin={loginWithGoogle}
+        onSignUp={async (email, password) => { await signUp(email, password); }}
+        onResetPassword={resetPassword}
+        onUpdatePassword={isRecoveringPassword ? updatePassword : undefined}
+      />
+    );
+  }
+  return <Diary key={userId} userId={userId} logout={logout} />;
+}
+
+function Diary({ userId, logout }: { userId: string; logout: () => Promise<void> }) {
+  const { entries, loading, loadFailed, operationError, saveEntry, deleteEntry } = useSupabaseData(userId);
+  const [screen, setScreen] = useState<Screen>('list');
   const [selectedEntry, setSelectedEntry] = useState<ThoughtEntry | null>(null);
   const [detailMode, setDetailMode] = useState<'view' | 'edit'>('view');
   const [deleteModalEntry, setDeleteModalEntry] = useState<ThoughtEntry | null>(null);
-
-  // ✅ Sync screen with auth state — fixes blank-screen bug after login/logout
-  useEffect(() => {
-    if (isLoggedIn) {
-      setScreen('list');
-    } else {
-      setScreen('auth');
-      setSelectedEntry(null);
-    }
-  }, [isLoggedIn]);
+  const [logoutFailed, setLogoutFailed] = useState(false);
 
   const sortedEntries = [...entries].sort(
     (a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()
@@ -50,20 +64,24 @@ function App() {
     setScreen('detail');
   };
 
-  const handleSave = (entry: ThoughtEntry) => {
-    if (selectedEntry && selectedEntry.id === entry.id) {
-      setEntries((prev) => prev.map((e) => (e.id === entry.id ? entry : e)));
-    } else {
-      setEntries((prev) => [entry, ...prev]);
+  const handleSave = async (entry: ThoughtEntry) => {
+    try {
+      await saveEntry(entry, false);
+      setScreen('list');
+      setSelectedEntry(null);
+    } catch {
+      // Error already handled by useSupabaseData
     }
-    setScreen('list');
-    setSelectedEntry(null);
   };
 
-  const handleSaveFromEdit = (entry: ThoughtEntry) => {
-    setEntries((prev) => prev.map((e) => (e.id === entry.id ? entry : e)));
-    setSelectedEntry(entry);
-    setDetailMode('view');
+  const handleSaveFromEdit = async (entry: ThoughtEntry) => {
+    try {
+      const saved = await saveEntry(entry, true);
+      setSelectedEntry(saved);
+      setDetailMode('view');
+    } catch {
+      // Error already handled by useSupabaseData
+    }
   };
 
   const handleCancelFromEdit = () => {
@@ -84,12 +102,16 @@ function App() {
     }
   };
 
-  const handleDeleteConfirm = () => {
+  const handleDeleteConfirm = async () => {
     if (deleteModalEntry) {
-      setEntries((prev) => prev.filter((e) => e.id !== deleteModalEntry.id));
-      setDeleteModalEntry(null);
-      setSelectedEntry(null);
-      setScreen('list');
+      try {
+        await deleteEntry(deleteModalEntry.id);
+        setDeleteModalEntry(null);
+        setSelectedEntry(null);
+        setScreen('list');
+      } catch {
+        // Error already handled by useSupabaseData
+      }
     }
   };
 
@@ -102,46 +124,48 @@ function App() {
     setSelectedEntry(null);
   };
 
-  // ─── Render ──────────────────────────────────────────────────
+  if (loading) return <LoadingScreen />;
 
   return (
     <div className="min-h-screen relative">
-      {/* Header — only visible when not on auth screen */}
-      {screen !== 'auth' && (
-        <header className="px-4 py-3" style={{ background: 'transparent' }}>
-          <div className="flex items-center justify-between">
-            <h1 className="text-xl font-bold" style={{ color: '#181A1F', fontSize: '28px', fontWeight: 700 }}>
-              Дневник автоматических мыслей
-            </h1>
-            <div className="flex items-center gap-3">
-              {screen === 'list' && entries.length > 0 && (
-                <Button
-                  onClick={handleNewEntry}
-                  className="btn-primary"
-                  style={{ backgroundColor: '#181A1F', color: '#FFFFFF' }}
-                >
-                  + Новая запись
-                </Button>
-              )}
-              <button
-                onClick={() => {
-                  logout();
-                  setSelectedEntry(null);
-                }}
-                className="btn-outline"
-                style={{ fontSize: '13px', padding: '8px 14px' }}
+      <header className="px-4 py-3" style={{ background: 'transparent' }}>
+        <div className="flex items-center justify-between">
+          <h1 className="text-xl font-bold" style={{ color: '#181A1F', fontSize: '28px', fontWeight: 700 }}>
+            Дневник автоматических мыслей
+          </h1>
+          <div className="flex items-center gap-3">
+            {screen === 'list' && entries.length > 0 && (
+              <Button
+                onClick={handleNewEntry}
+                className="btn-primary"
+                style={{ backgroundColor: '#181A1F', color: '#FFFFFF' }}
               >
-                Выйти
-              </button>
-            </div>
+                + Новая запись
+              </Button>
+            )}
+            <button
+              onClick={async () => {
+                setLogoutFailed(false);
+                try {
+                  await logout();
+                } catch {
+                  setLogoutFailed(true);
+                }
+              }}
+              className="btn-outline"
+              style={{ fontSize: '13px', padding: '8px 14px' }}
+            >
+              Выйти
+            </button>
           </div>
-        </header>
-      )}
+        </div>
+      </header>
 
-      {/* Screen content */}
-      {screen === 'auth' && <AuthScreen onLogin={login} />}
+      {logoutFailed && <p role="alert" className="px-4">Не удалось выйти. Попробуйте ещё раз.</p>}
+      {loadFailed && <p role="alert" className="px-4">Не удалось загрузить записи. Обновите страницу.</p>}
+      {operationError && <p role="alert" className="px-4">{operationError}</p>}
 
-      {screen === 'list' && (
+      {screen === 'list' && !loadFailed && (
         <div className="px-4 py-3">
           {sortedEntries.length === 0 ? (
             <EmptyState onNewEntry={handleNewEntry} />

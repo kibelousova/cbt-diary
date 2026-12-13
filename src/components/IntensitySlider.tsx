@@ -27,6 +27,7 @@ export default function IntensitySlider({ value, onChange }: IntensitySliderProp
 
         {/* Thumb */}
         <div
+          data-testid="intensity-thumb"
           className="absolute top-1/2 cursor-grab active:cursor-grabbing"
           style={{
             left: `calc(${thumbPct}% - 11px)`,

@@ -6,22 +6,19 @@
 
 Помогает пользователям КПТ-терапии отслеживать автоматические мысли, эмоции и поведение в структурированном формате: триггер → мысль → эмоция → интенсивность → поведение. Цветовая кодировка карточек по интенсивности даёт мгновенную визуальную обратную связь.
 
-## Реализованные функции (v1)
+## Реализованные функции
 
 | # | Функция |
 |---|---------|
-| 1 | **Mock-авторизация** — вход по email + пароль (демонстрационный режим). Пароли не проверяются, сессия хранится в `localStorage`. |
-| 2 | **CRUD записей** — создание, просмотр, редактирование, удаление КПТ-записей. |
+| 1 | **Авторизация** — регистрация с подтверждением email, вход по паролю и через Google, восстановление пароля и выход. |
+| 2 | **CRUD записей** — создание, просмотр, редактирование и удаление записей своего аккаунта. |
 | 3 | **Список записей** — хронологическая лента с цветовой индикацией интенсивности. |
 | 4 | **12 эмоций** — уникальные SVG-иллюстрации (тревога, злость, страх, грусть, усталость, разочарование, беспокойство, стыд, вина, радость, спокойствие, удивление). |
 | 5 | **Слайдер интенсивности** — 1–10 с тремя цветовыми сегментами (низкая / средняя / высокая). |
 | 6 | **SupportTipCard** — «Мысль дня» из внешнего API (Advice Slip → MyMemory Translate) с CBT-вопросами для рефлексии. |
 | 7 | **Автоставление даты/времени** — `createdAt` / `updatedAt` генерируются автоматически. |
-| 8 | **Обратная совместимость** — старые записи из `localStorage` корректно отображаются. |
 
-> **Авторизация** — демонстрационная (mock). Данные сессии хранятся в открытом виде в `localStorage`. Не используйте для production.
-
-> **Хранение данных** — `localStorage` браузера. Данные не синхронизируются между устройствами и не требуют бэкенда.
+Supabase Auth управляет сессиями. Записи хранятся в Supabase Postgres, а правила RLS разрешают доступ только владельцу записи. Записи из старой версии остаются в браузере под ключом `cbt-diary-entries` и автоматически в аккаунт не переносятся.
 
 ## Технологический стек
 
@@ -31,11 +28,13 @@
 | Сборщик | Vite 7 (Rollup) |
 | Стилизация | Tailwind CSS v4 + shadcn/ui (@base-ui/react) |
 | Шрифты | CAKRA (заголовки) + Plus Jakarta Sans (текст, SIL OFL) |
-| Хранение | `localStorage` браузера |
+| Авторизация и хранение | Supabase Auth + PostgreSQL с RLS |
 | Линтинг | oxlint |
-| Тестирование | Vitest + RTL + jsdom |
+| Тестирование | Vitest + React Testing Library + MSW, Playwright |
 
 ## Установка и запуск
+
+Используйте Node.js 24. При настройке нового проекта Supabase выполните [схему базы](supabase/schema.sql) в SQL Editor. Для локального запуска заполните публичные переменные в `.env.local` по [примеру](.env.example).
 
 ```bash
 # 1. Перейти в папку проекта
@@ -46,7 +45,7 @@ npm install
 
 # 3. Запустить dev-сервер
 npm run dev
-# → http://localhost:5173
+# → http://localhost:5173/cbt-diary/
 
 # 4. Сборка для продакшена
 npm run build
@@ -62,7 +61,7 @@ npm run test:watch
 
 # 7. E2E smoke-тесты (Playwright)
 npm run test:e2e
-# → Playwright E2E против опубликованного сайта
+# → Playwright E2E против локального сервера
 
 # 8. E2E в headed-режиме (для отладки)
 SMOKE_BASE_URL=https://kibelousova.github.io/cbt-diary/ npm run test:e2e:headed
@@ -75,9 +74,11 @@ cbt-diary/
 ├── src/
 │   ├── App.tsx                  # Корневой контейнер (state-based routing)
 │   ├── types.ts                 # ThoughtEntry, EMOTION_PRESETS
-│   ├── hooks/                   # useLocalStorage, useAuth
+│   ├── hooks/                   # useAuth, useSupabaseData
+│   ├── lib/                     # Клиент Supabase и типы таблицы
 │   └── components/              # UI-компоненты + shadcn/ui
-├── public/fonts/                # CAKRA-Normal.otf
+├── public/                     # Шрифты, политика конфиденциальности
+├── supabase/schema.sql          # Таблица записей и политики RLS
 ├── package.json
 ├── vite.config.ts
 └── index.css                    # Дизайн-токены, анимации
@@ -101,35 +102,29 @@ npm run preview # локальный просмотр собранной вер�
 
 ### Автоматическая публикация (CI/CD)
 
-При каждом пуше в `main` или pull request в `main` запускается GitHub Actions workflow:
+Workflow `.github/workflows/ci-cd.yml` запускает Vitest, lint и сборку под Node.js 24 для push и pull request в `main`. После push готовая сборка разворачивается через GitHub Pages. Затем Chromium выполняет smoke-тесты по URL из результата деплоя. При сбое CI сохраняет HTML-отчёт на семь дней. Трассировка, видео и снимки экрана выключены, чтобы в артефакты не попадали данные входа и сессии.
 
-1. **CI (Test & Build)** — на ubuntu-latest:
-   - Установка Node.js 20
-   - `npm ci` — установка зависимостей из lock-файла
-   - `npm run test` — запуск 98 автотестов (Vitest + jsdom)
-   - `npm run lint` — линтинг через oxlint
-   - `npm run build` — production-сборка
+### Настройка GitHub Actions
 
-2. **Deploy (GitHub Pages)** — выполняется только при push в `main`:
-   - Повторный запуск тестов и сборки
-   - Загрузка `dist/` как artifact через `actions/upload-pages-artifact@v3`
-   - Публикация на GitHub Pages через `actions/deploy-pages@v4`
+1. Создайте отдельный аккаунт в CBT Diary через email и пароль и подтвердите email. Оставьте дневник этого аккаунта пустым.
+2. Откройте **Settings → Secrets and variables → Actions → Variables** и создайте две переменные репозитория.
 
-3. **E2E Smoke Tests** — выполняется после успешного Deploy (только push в `main`):
-   - Установка Playwright Chromium + системные зависимости (`--with-deps`)
-   - `npm run test:e2e` — запуск 11 E2E smoke-тестов против опубликованного HTTPS-сайта
-   - При падении: артефакт `playwright-report/` (HTML-отчёт) с сохранением на 7 дней
+   | Variable | Значение |
+   | --- | --- |
+   | `VITE_SUPABASE_URL` | `https://ymfnhjyaswcgdtnkqacc.supabase.co` |
+   | `VITE_SUPABASE_PUBLISHABLE_KEY` | Публичный ключ Publishable из Supabase **Project Settings → API Keys** |
 
-Результат: https://kibelousova.github.io/cbt-diary/
+3. В соседней вкладке **Secrets** создайте секреты репозитория `SMOKE_TEST_EMAIL` и `SMOKE_TEST_PASSWORD` с данными тестового аккаунта. Они передаются только шагу запуска smoke-тестов. URL сайта берётся из результата деплоя, дополнительная настройка `SMOKE_BASE_URL` в GitHub не требуется.
+4. В **Settings → Pages → Build and deployment → Source** выберите **GitHub Actions**. Проверьте запуск в **Actions → CI/CD — Test, Build, GitHub Pages** после публикации изменений в `main`.
 
-### Настройка GitHub Pages
+### Локальные Playwright smoke-тесты
 
-Для работы автоматической публикации необходимо:
+1. Установите Chromium командой `npx playwright install chromium`.
+2. В локальном файле `.env.local` задайте публичные переменные Supabase и данные отдельного аккаунта по примеру из `.env.example`.
+3. Запустите `npm run dev`, затем в другом терминале выполните `npm run test:e2e`. По умолчанию тесты идут на `http://localhost:5173/cbt-diary/`. Без данных аккаунта локально выполняются четыре проверки экрана входа и ошибок. В CI отсутствие переменных считается ошибкой.
+4. Для проверки опубликованного сайта выполните `SMOKE_BASE_URL=https://kibelousova.github.io/cbt-diary/ npm run test:e2e`.
 
-1. **GitHub Settings → Pages → Source**: выбрать `GitHub Actions`
-2. **GitHub Settings → Pages → Environment**: подтвердить `github-pages`
-3. Убедиться, что в `vite.config.ts` установлено `base: '/cbt-diary/'`
-   (должно совпадать с именем репозитория)
+Создаваемые записи имеют уникальный префикс `CBT-E2E-`. После сценария или падения теста отдельная сессия тестового аккаунта удаляет только его запись с точным маркером прогона. Если процесс остановили принудительно и очистка не запустилась, удалите оставшиеся записи с этим префиксом из тестового аккаунта перед следующим прогоном.
 
 ### Конфигурация Vite для подпути
 

@@ -1,6 +1,6 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import type { ThoughtEntry } from '@/types';
-import { generateId, EMOTION_PRESETS } from '@/types';
+import { EMOTION_PRESETS, generateId } from '@/types';
 import { Button } from '@/components/ui/button';
 import { Textarea } from '@/components/ui/textarea';
 import EmotionSelector from '@/components/EmotionSelector';
@@ -8,7 +8,7 @@ import IntensitySlider from '@/components/IntensitySlider';
 
 interface EntryFormProps {
   initialEntry?: ThoughtEntry;
-  onSave: (entry: ThoughtEntry) => void;
+  onSave: (entry: ThoughtEntry) => void | Promise<void>;
   onCancel: () => void;
 }
 
@@ -20,6 +20,9 @@ export default function EntryForm({ initialEntry, onSave, onCancel }: EntryFormP
   const [intensity, setIntensity] = useState(initialEntry?.intensity ?? 5);
   const [behavior, setBehavior] = useState(initialEntry?.behavior ?? '');
   const [errors, setErrors] = useState<Record<string, string>>({});
+
+  const [saving, setSaving] = useState(false);
+  const savingRef = useRef(false);
 
   const handleEmotionSelect = (label: string) => {
     setEmotion(label);
@@ -36,9 +39,9 @@ export default function EntryForm({ initialEntry, onSave, onCancel }: EntryFormP
     return Object.keys(newErrors).length === 0;
   };
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!validate()) return;
+    if (savingRef.current || !validate()) return;
 
     const now = new Date().toISOString();
     const entry: ThoughtEntry = {
@@ -52,7 +55,17 @@ export default function EntryForm({ initialEntry, onSave, onCancel }: EntryFormP
       createdAt: initialEntry?.createdAt ?? now,
       updatedAt: now,
     };
-    onSave(entry);
+    savingRef.current = true;
+    try {
+      const pending = onSave(entry);
+      if (pending) {
+        setSaving(true);
+        await pending;
+      }
+    } finally {
+      savingRef.current = false;
+      setSaving(false);
+    }
   };
 
   return (
@@ -143,6 +156,7 @@ export default function EntryForm({ initialEntry, onSave, onCancel }: EntryFormP
           </Button>
           <Button
             type="submit"
+            disabled={saving}
             className="btn-primary flex-1"
             style={{ backgroundColor: '#181A1F' }}
           >

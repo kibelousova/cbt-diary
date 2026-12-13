@@ -2,6 +2,10 @@
 
 > Структура данных, слои, планировка на будущее.
 
+> **ИДЗ2, этап 1.** Локальная версия использует Supabase Auth и таблицу `public.thoughts` из [`supabase/schema.sql`](supabase/schema.sql), которую нужно выполнить в SQL Editor проекта. RLS ограничивает чтение и изменение строк их владельцем (`user_id`). Старые записи остаются в браузере под ключом `cbt-diary-entries` и автоматически в аккаунты не переносятся. Блоки ниже о mock-авторизации и localStorage описывают версию ИДЗ1.
+>
+> **Google OAuth.** Supabase Auth принимает callback от Google и возвращает браузер на URL из текущего origin и Vite `BASE_URL`. Для этого в Supabase добавляются `http://localhost:5173/cbt-diary/` и `https://kibelousova.github.io/cbt-diary/`. Приложение ждёт обработки callback в SDK, читает сессию через `getSession()` и отслеживает дальнейшие изменения через `onAuthStateChange`. Политика из `public/privacy.html` копируется в корень сборки и доступна без сессии.
+
 ## Стек
 
 | Слой | Технологии |
@@ -211,21 +215,17 @@ App (state container, screens: auth/list/create/detail)
 
 Файл: `.github/workflows/ci-cd.yml`
 
-Два jobs в одном workflow, триггеры — `push` и `pull_request` на `main`:
+Workflow запускается на `push` и `pull_request` в `main`.
 
 ```
-PR → main       ci (test → lint → build) — проверка, без деплоя
-Push → main     ci (test → lint → build) — проверка
-                 └─► deploy (test → build → upload artifact → deploy-pages)
+PR → main        ci (Vitest → lint → сборка)
+Push → main      ci (Vitest → lint → сборка → артефакт)
+                 → deploy (GitHub Pages) → smoke (Playwright по page_url)
 ```
 
-**Permissions:**
-- `contents: read` — для checkout
-- `pages: write` + `id-token: write` — только в job `deploy` (для GitHub Pages auth)
-
-**Concurrency:**
-- Группа по `head_ref` (PR) или `run_id` (push)
-- Предыдущий ран того же PR отменяется при новом коммите
+- Сборка получает публичные переменные Supabase из переменных репозитория. Тестовые email и пароль доступны только шагу Playwright из Actions Secrets.
+- `pages: write` и `id-token: write` используются только в job деплоя. Прогоны для `main` выполняются последовательно, чтобы smoke успевал удалить свои записи до следующего деплоя. Устаревший запуск для того же PR отменяется.
+- Playwright использует обычный вход Supabase по email. Резервная очистка авторизуется отдельно под тем же тестовым аккаунтом и фильтрует записи по владельцу и уникальному маркеру.
 
 ### Vite Base Path
 
